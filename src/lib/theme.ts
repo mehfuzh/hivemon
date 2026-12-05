@@ -73,7 +73,7 @@ export type ColorSlot =
 export const COLOR_SLOTS: ColorSlot[] = [
   'fg', 'muted', 'accent', 'ok', 'warn', 'crit', 'rx', 'tx', 'brand',
   'claude', 'docent', 'opencode',
-  'cpu', 'gpu', 'mem', 'net', 'disk', 'proc', 'agents',
+  'cpu', 'gpu', 'mem', 'net', 'disk', 'proc', 'agents', 'activity',
 ];
 
 export interface Theme {
@@ -115,6 +115,7 @@ function withSlots(
       disk: colors.disk,
       proc: colors.proc,
       agents: colors.agents,
+      activity: colors.activity,
     },
   };
 }
@@ -148,6 +149,7 @@ export const COLOR_THEME: Theme = withSlots(
     disk: 'red',
     proc: 'cyan',
     agents: 'magentaBright',
+    activity: 'greenBright',
   }
 );
 
@@ -185,6 +187,7 @@ export const LIGHT_COLOR_THEME: Theme = withSlots(
     disk: 'red',
     proc: 'cyan',
     agents: 'magenta',
+    activity: 'green',
   }
 );
 
@@ -227,6 +230,7 @@ export const MONO_THEME: Theme = withSlots(
     disk: 'white',
     proc: 'white',
     agents: 'white',
+    activity: 'white',
   }
 );
 
@@ -263,6 +267,7 @@ export const LIGHT_MONO_THEME: Theme = withSlots(
     disk: 'black',
     proc: 'black',
     agents: 'black',
+    activity: 'black',
   }
 );
 

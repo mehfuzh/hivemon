@@ -2,8 +2,7 @@ import React from 'react';
 import { Text } from 'ink';
 import type { GpuStats } from '../lib/stats.js';
 import { Tile } from './Tile.js';
-import { Hive, type HiveNode } from './Hive.js';
-import { loadSlot } from '../lib/graph.js';
+import { barChart, loadSlot } from '../lib/graph.js';
 import { fmtBytes, padPct } from '../lib/format.js';
 import { COLOR_THEME, resolveColor, type Theme } from '../lib/theme.js';
 
@@ -20,30 +19,71 @@ interface Props {
   theme?: Theme;
 }
 
-export function GpuTile({ width, height, gpu, selected, num, theme = COLOR_THEME }: Props) {
-  const inner = width - 4;
-  const cells = Math.max(4, Math.min(20, inner));
-  const filled = gpu.util != null ? Math.round((gpu.util / 100) * cells) : 0;
-  const nodes: HiveNode[] = Array.from({ length: cells }, (_, i) => ({
-    key: `g${i}`,
-    load: i < filled ? gpu.util : 0,
-  }));
+/** Split a chart row into runs of blank (idle) and drawn cells. */
+function runs(row: string): Array<{ idle: boolean; n: number; text: string }> {
+  const out: Array<{ idle: boolean; n: number; text: string }> = [];
+  for (const ch of row) {
+    const idle = ch === ' ';
+    const last = out[out.length - 1];
+    if (last && last.idle === idle) { last.n++; last.text += ch; }
+    else out.push({ idle, n: 1, text: ch });
+  }
+  return out;
+}
+
+/**
+ * GPU utilization over time: current load and the GPU name, a bar chart of
+ * the last samples (one column per second, newest on the right) with a time
+ * axis, average and peak over the window shown, and VRAM when known.
+ */
+export function GpuTile({ width, height, gpu, history, selected, num, theme = COLOR_THEME }: Props) {
+  const inner = Math.max(1, width - 4);
+  const vram = gpu.vramTotal != null && gpu.vramUsed != null;
+  // border 2 + header + axis (+ VRAM): the chart gets the rest, at least 1 row
+  const chartH = Math.max(1, height - 4 - (vram ? 1 : 0));
+  const shownVals = history.slice(-inner);
+  const avg = shownVals.length ? shownVals.reduce((a, b) => a + b, 0) / shownVals.length : 0;
+  const peak = shownVals.length ? Math.max(...shownVals) : 0;
+  // newest sample at the right edge: pad the left while history fills up
+  const padded = [...Array<number>(Math.max(0, inner - shownVals.length)).fill(0), ...shownVals];
+  const chart = barChart(padded, inner, chartH, 100, theme.glyphs).rows;
+  const secs = shownVals.length;
+  const axisL = secs > 1 ? `-${secs}s` : '';
+  const axis = axisL + 'now'.padStart(Math.max(0, inner - axisL.length));
+  const slot = loadSlot(gpu.util ?? 0);
+
   return (
     <Tile title="GPU" id="gpu" num={num} theme={theme} width={width} height={height} selected={selected}>
       <Text wrap="truncate-end">
         {gpu.util != null && (
-          <Text color={resolveColor(theme, loadSlot(gpu.util))} bold>{padPct(gpu.util)}% </Text>
+          <Text color={resolveColor(theme, slot)} bold>{padPct(gpu.util)}% </Text>
         )}
         {gpu.name}
+        {gpu.util != null && secs > 1 && (
+          <Text dimColor>{` · avg ${Math.round(avg)}% · peak ${Math.round(peak)}%`}</Text>
+        )}
       </Text>
       {gpu.util != null ? (
-        <Hive nodes={nodes} width={inner} maxRows={Math.max(1, height - 4)} theme={theme} />
+        <>
+          {chart.map((row, i) => (
+            <Text key={i} wrap="truncate-end">
+              {i < chart.length - 1
+                ? <Text color={resolveColor(theme, loadSlot(peak))}>{row}</Text>
+                // bottom row: idle seconds as a dim dotted baseline, so an
+                // idle GPU still reads as a time track rather than a blank
+                : runs(row).map((r, k) => r.idle
+                  ? <Text key={k} color={resolveColor(theme, 'muted')}>{'·'.repeat(r.n)}</Text>
+                  : <Text key={k} color={resolveColor(theme, loadSlot(peak))}>{r.text}</Text>)}
+            </Text>
+          ))}
+          <Text dimColor wrap="truncate-end">{axis}</Text>
+        </>
       ) : (
         <Text dimColor>utilization unavailable</Text>
       )}
-      {gpu.vramTotal != null && gpu.vramUsed != null && (
+      {vram && (
         <Text wrap="truncate-end">
-          VRAM {fmtBytes(gpu.vramUsed)} / {fmtBytes(gpu.vramTotal)}
+          VRAM {fmtBytes(gpu.vramUsed!)} / {fmtBytes(gpu.vramTotal!)}
         </Text>
       )}
     </Tile>

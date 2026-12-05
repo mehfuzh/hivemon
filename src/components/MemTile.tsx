@@ -31,7 +31,8 @@ export function MemTile({ width, height, mem, selected, num, theme = COLOR_THEME
       <Text wrap="truncate-end">
         {fmtBytes(used)} / {fmtBytes(mem.total)}  free {fmtBytes(mem.available)}
       </Text>
-      {mem.swaptotal > 0 && (
+      {/* swap lines only when the tile has room for them */}
+      {mem.swaptotal > 0 && height >= 6 && (
           <>
             <Text>
               <Text color={resolveColor(theme, loadSlot(swapPct))}>{hiveBar(swapPct, barW)}</Text> {padPct(swapPct)}%

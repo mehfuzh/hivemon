@@ -451,7 +451,7 @@
           <pre class="term-agents" aria-hidden="true"><span class="dim">  AGENT    SESSION MODEL        STATE       TOKENS  COST</span>
 <span class="row-blocked"><span class="g-block">!</span> <span class="k-opencode">opencode</span> d4e5f6  gpt-5        blocked    42k tok  $0.62</span><span class="g-work">⬢</span> <span class="k-claude">claude</span>   a1b2c3  sonnet-4.5   working   128k tok  $1.84
 <span class="g-idle">⬡</span> <span class="k-docent">docent</span>   f7a8b9  sonnet-4.5   idle        9k tok   <span class="dim">—</span><span class="cursor">▌</span></pre>
-          <div class="term-foot"><span><b>Tab</b> select</span><span><b>1–7</b> tiles</span><span><b>t</b> mode</span><span><b>q</b> quit</span></div>
+          <div class="term-foot"><span><b>Tab</b> select</span><span><b>1–8</b> tiles</span><span><b>t</b> mode</span><span><b>q</b> quit</span></div>
         </div>
       </div>
     </div>
@@ -464,7 +464,7 @@
     <div class="head center reveal">
       <div class="eyebrow">01 · Overview</div>
       <h2>The <span class="em">whole</span> hive</h2>
-      <p class="sub">hivemon live — your agents and all seven tiles, updating in real time.</p>
+      <p class="sub">hivemon live — your agents and all eight tiles, updating in real time.</p>
     </div>
     <figure class="shot reveal">
       <div class="frame">
@@ -599,10 +599,11 @@ claude</code></pre>
     </div>
     <div class="cards">
       <div class="card reveal"><div class="ico">⬢</div><h3>CPU</h3><p>One hexagon per core in a dense hexmap, coloured by load, with busy-core count and per-core honeycomb bars.</p></div>
-      <div class="card reveal"><div class="ico">▦</div><h3>GPU</h3><p>Utilization hive — macOS via <code>ioreg</code>, NVIDIA via <code>nvidia-smi</code> — plus VRAM when available.</p></div>
+      <div class="card reveal"><div class="ico">▦</div><h3>GPU</h3><p>Utilization over time — a per-second chart with avg and peak; macOS via <code>ioreg</code>, NVIDIA via <code>nvidia-smi</code> — plus VRAM when available.</p></div>
       <div class="card reveal"><div class="ico">▤</div><h3>Memory</h3><p>RAM + swap honeycomb bars.</p></div>
       <div class="card reveal"><div class="ico">⇅</div><h3>Network</h3><p>One node per interface, lit by traffic; live rates for the default interface.</p></div>
       <div class="card reveal"><div class="ico">◎</div><h3>Disk</h3><p>Root filesystem honeycomb bar plus read/write throughput.</p></div>
+      <div class="card reveal"><div class="ico">⬡</div><h3>Agent activity</h3><p>The last 7 days as a dense hive: one row per day, brighter for more tokens, with daily totals. Backfilled from past Claude transcripts; history stays local in SQLite (<code>u</code> opens the usage view).</p></div>
       <div class="card reveal"><div class="ico">≡</div><h3>Processes</h3><p>Top by CPU, each with a health hexagon. Filter with <code>f</code>, pick with <code>↑</code>/<code>↓</code>, kill with <code>k</code> (SIGTERM after <code>y/n</code>).</p></div>
     </div>
     <p class="tabs-note reveal">

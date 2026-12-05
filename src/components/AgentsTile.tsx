@@ -2,7 +2,7 @@ import React from 'react';
 import { Text } from 'ink';
 import { Tile } from './Tile.js';
 import {
-  KIND_SLOT, STATE_GLYPH, STATE_SLOT, agentsRollup, fmtTokens, shortId, shortModel, telemetryHint,
+  KIND_SLOT, STATE_GLYPH, STATE_SLOT, agentsRollup, fmtTokens, scrollStart, shortId, shortModel, telemetryHint,
   type AgentSession,
 } from '../lib/agents.js';
 import { COLOR_THEME, resolveColor, type Theme } from '../lib/theme.js';
@@ -19,15 +19,25 @@ interface Props {
   /** slot number shown in the title (Ctrl+N toggles the tile) */
   num?: number;
   theme?: Theme;
+  /** highlighted row (↑/↓ while the tile is selected), or -1 */
+  cursor?: number;
 }
 
 /** One row per agent session: status first (Herdr's lesson), tokens second. */
-export function AgentsTile({ width, height, sessions, port, error = null, selected, num, theme = COLOR_THEME }: Props) {
+export function AgentsTile({ width, height, sessions, port, error = null, selected, num, theme = COLOR_THEME, cursor = -1 }: Props) {
   const inner = width - 4;
   // fleet rollup in the title: sessions, blocked, cost (only when non-zero),
   // commits/PRs from telemetry
   const summary = agentsRollup(sessions);
-  const title = summary ? `Agents · ${summary}` : 'Agents';
+  // the list scrolls: header row + border leave height - 3 session rows
+  const maxRows = Math.max(1, height - 3);
+  const overflow = sessions.length > maxRows;
+  const at = cursor >= 0 ? cursor : 0;
+  const start = scrollStart(at, maxRows, sessions.length);
+  const rows = sessions.slice(start, start + maxRows);
+  // position in the title when the list is longer than the tile
+  const pos = overflow ? ` · ${selected && cursor >= 0 ? cursor + 1 : `${start + 1}–${start + rows.length}`}/${sessions.length}` : '';
+  const title = (summary ? `Agents · ${summary}` : 'Agents') + pos;
 
   // empty state: "no agent configured" once the shell has the env vars,
   // otherwise show how to turn telemetry on — never a blank tile
@@ -48,8 +58,6 @@ export function AgentsTile({ width, height, sessions, port, error = null, select
   // no separate session hive: each row already leads with its own hexagon
   // marker (filled working, hollow idle), so the rows themselves are the
   // hive — a second row of lone hexagons above them just duplicated it
-  const maxRows = Math.max(1, height - 3);
-  const rows = sessions.slice(0, maxRows);
   // glyph(2) + kind(8) + id(9) + state(8) + tokens(7) fixed; model gets the
   // rest, capped (cost column removed — claude transcripts rarely record it)
   const modelW = Math.max(6, Math.min(32, inner - 36));
@@ -58,12 +66,13 @@ export function AgentsTile({ width, height, sessions, port, error = null, select
   return (
     <Tile title={title} id="agents" num={num} theme={theme} width={width} height={height} selected={selected}>
       <Text dimColor wrap="truncate-end">{header}</Text>
-        {rows.map((s) => {
+        {rows.map((s, i) => {
+          const isCursor = selected && start + i === cursor;
           // compact name first; only truly long names get an ellipsis
           const full = s.model ? shortModel(s.model) : '—';
           const model = full.length > modelW ? full.slice(0, modelW - 1) + '…' : full;
           return (
-        <Text key={s.id} wrap="truncate-end">
+        <Text key={s.id} wrap="truncate-end" inverse={isCursor} bold={isCursor}>
           <Text color={resolveColor(theme, STATE_SLOT[s.state])}>{STATE_GLYPH[s.state]}</Text>{' '}
           <Text color={resolveColor(theme, KIND_SLOT[s.kind])}>{s.kind.padEnd(8)}</Text>{' '}
           {shortId(s.id).padEnd(9)}

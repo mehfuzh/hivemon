@@ -22,6 +22,12 @@ interface Props {
   theme?: Theme;
 }
 
+/** Tile height that shows every core's bar: border, header, hive rows,
+ *  legend, busy line, one row per core and a spare row. */
+export function cpuFullHeight(cores: number, width: number): number {
+  return 6 + hiveRowCount(cores, Math.max(1, width - 4)) + cores;
+}
+
 export function CpuTile({ width, height, brand, load, selected, num, theme = COLOR_THEME }: Props) {
   const inner = width - 4;
   const overall = load.currentLoad;
@@ -32,8 +38,12 @@ export function CpuTile({ width, height, brand, load, selected, num, theme = COL
   // Datadog-style hive blocks: every core is one hexagon in the hexmap,
   // coloured green/amber/red by its load — the whole CPU at a glance.
   const nodes: HiveNode[] = load.cpus.map((c, i) => ({ key: `c${i}`, load: c.load }));
+  // brand + hive first; legend and busy lines only when the tile has room
+  const lines = Math.max(1, height - 2);
+  const showLegend = lines >= 4;
+  const showBusy = lines >= 3;
   // header + overall + legend + busy line = 4 rows, border = 2 (title sits on the border)
-  const hiveRows = Math.max(1, height - 5 - 4);
+  const hiveRows = Math.max(1, Math.min(height - 5 - 4, lines - 1 - (showLegend ? 1 : 0) - (showBusy ? 1 : 0)));
   const rowsNeeded = hiveRowCount(totalCores, inner);
   const showDetail = rowsNeeded <= hiveRows && height - 5 - hiveRows - rowsNeeded > 0;
   const detailCores = showDetail ? Math.min(totalCores, height - 5 - rowsNeeded - 1) : 0;
@@ -45,16 +55,16 @@ export function CpuTile({ width, height, brand, load, selected, num, theme = COL
         {brand}  <Text color={resolveColor(theme, loadSlot(overall))} bold>{padPct(overall)}%</Text>
       </Text>
       <Hive nodes={nodes} width={inner} maxRows={hiveRows} theme={theme} />
-      <Text wrap="truncate-end">
+      {showLegend && <Text wrap="truncate-end">
         <Text color={resolveColor(theme, 'ok')}>⬢</Text> <Text dimColor>&lt;60 </Text>
         <Text color={resolveColor(theme, 'warn')}>⬢</Text> <Text dimColor>&lt;85 </Text>
         <Text color={resolveColor(theme, 'crit')}>⬢</Text> <Text dimColor>≥85 </Text>
         <Text color={resolveColor(theme, 'muted')}>⬡</Text> <Text dimColor>idle</Text>
-      </Text>
-      <Text wrap="truncate-end">
+      </Text>}
+      {showBusy && <Text wrap="truncate-end">
         Busy <Text color={resolveColor(theme, loadSlot(busyPct))}>{busyCores}/{totalCores}</Text>{' '}
         <Text dimColor>cores &gt;50% · {padPct(busyPct)}%</Text>
-      </Text>
+      </Text>}
       {load.cpus.slice(0, detailCores).map((c, i) => (
         <Text key={i}>
           {`C${i + 1}`.padStart(3)} <Text color={resolveColor(theme, loadSlot(c.load))}>{hiveBar(c.load, barW)}</Text>

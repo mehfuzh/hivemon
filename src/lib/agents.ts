@@ -34,6 +34,10 @@ export interface AgentSession {
   commits: number;
   /** pull requests created this session (claude_code.pull_request.count) */
   prs: number;
+  /** timestamped usage read from the session's own record (Claude
+   *  transcripts). When set, usage history is stored from these buckets
+   *  (idempotent) instead of from tokens/cost deltas. */
+  usage?: { key: string; buckets: import('./claude.js').UsageBucket[] };
 }
 
 /** no signal for this long → idle (events export every ~5s by default) */
@@ -302,6 +306,7 @@ export function sessionHive(sessions: Map<string, AgentSession>): AgentHiveCell[
 /** Compact token count: 1234 → 1.2k, 2_500_000 → 2.5M */
 export function fmtTokens(n: number): string {
   if (!Number.isFinite(n) || n < 0) n = 0;
+  if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
   if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
   if (n >= 1e3) return `${(n / 1e3).toFixed(1)}k`;
   return String(Math.round(n));
@@ -374,4 +379,25 @@ export function telemetryHint(
     `export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:${port}`,
     'export OTEL_METRIC_EXPORT_INTERVAL=10000',
   ];
+}
+
+/** Row of the agent cursor: the session with `id`, else the first row. */
+export function agentCursorIndex(sessions: AgentSession[], id: string | null): number {
+  if (!sessions.length) return -1;
+  const i = id == null ? 0 : sessions.findIndex((s) => s.id === id);
+  return i === -1 ? 0 : i;
+}
+
+/** Move the agent cursor by `delta` rows, clamped; returns the session id to
+ *  track next, so the pick survives the list re-sorting. */
+export function stepAgentCursor(sessions: AgentSession[], id: string | null, delta: number): string | null {
+  if (!sessions.length) return null;
+  const next = Math.min(sessions.length - 1, Math.max(0, agentCursorIndex(sessions, id) + delta));
+  return sessions[next].id;
+}
+
+/** First row shown so `cursor` stays inside a window of `rows` rows. */
+export function scrollStart(cursor: number, rows: number, total: number): number {
+  if (rows <= 0 || total <= rows) return 0;
+  return Math.min(total - rows, Math.max(0, cursor - rows + 1));
 }

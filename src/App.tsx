@@ -3,18 +3,23 @@ import os from 'node:os';
 import { Box, Text, useApp, useInput } from 'ink';
 import { useStats, type History } from './hooks/useStats.js';
 import { useTerminalSize } from './hooks/useTerminalSize.js';
-import { CpuTile } from './components/CpuTile.js';
+import { CpuTile, cpuFullHeight } from './components/CpuTile.js';
 import { GpuTile } from './components/GpuTile.js';
 import { MemTile } from './components/MemTile.js';
 import { NetTile } from './components/NetTile.js';
 import { DiskTile } from './components/DiskTile.js';
 import { ProcTile } from './components/ProcTile.js';
 import { AgentsTile } from './components/AgentsTile.js';
+import { ActivityTile } from './components/ActivityTile.js';
 import { Splash } from './components/Splash.js';
 import { useAgents } from './hooks/useAgents.js';
-import type { AgentSession } from './lib/agents.js';
+import { useUsage } from './hooks/useUsage.js';
+import { UsageView } from './components/UsageView.js';
+import { USAGE_RANGES, type DayQuarters, type UsageRange } from './lib/usage-db.js';
+import { agentCursorIndex, stepAgentCursor, type AgentSession } from './lib/agents.js';
 import { fmtUptime } from './lib/format.js';
-import { DEFAULT_LAYOUT, moveTile, cycleSelection, toggleTile, type TileId, type TileState, type Dir } from './lib/layout.js';
+import { DEFAULT_LAYOUT, moveTile, cycleSelection, stackHeights, toggleTile, type StackItem, type TileId, type TileState, type Dir } from './lib/layout.js';
+import { ACTIVITY_FULL_H } from './lib/activity.js';
 import type { Meta, Sample } from './lib/stats.js';
 import { COLOR_THEME, monoThemeFor, nextTheme, resolveColor, type Theme, type ThemeName } from './lib/theme.js';
 import { detectBackground, type Background } from './lib/terminal.js';
@@ -33,7 +38,7 @@ export interface DashboardProps {
   layout?: TileId[];
   /** selected slot, or -1 for no selection highlight */
   selected?: number;
-  /** tiles turned off (Ctrl+1..7) — removed entirely; neighbours take over the space */
+  /** tiles turned off (Ctrl+1..8) — removed entirely; neighbours take over the space */
   hidden?: TileId[];
   /** animation phase in radians (kept for compatibility; hives pulse with samples) */
   phase?: number;
@@ -55,6 +60,14 @@ export interface DashboardProps {
   agentsPort?: number;
   /** OTLP receiver error, if it failed to start */
   agentsError?: string | null;
+  /** last 7 days in 15-minute steps, for the Agent activity tile */
+  activity?: DayQuarters[];
+  /** usage history is recorded (Activity shows "off" otherwise) */
+  historyEnabled?: boolean;
+  /** past transcripts are still being imported */
+  importing?: boolean;
+  /** highlighted row in the Agents list, or -1 */
+  agentCursor?: number;
 }
 
 /** Pure layout: everything the dashboard draws, with no hooks or I/O. */
@@ -63,13 +76,12 @@ export function Dashboard({
   layout = DEFAULT_LAYOUT, selected = -1, hidden = [], phase = 0, theme = COLOR_THEME,
   procFilter = '', procFiltering = false, procCursor = -1, killTarget = null, procNotice = null,
   agents = [], agentsPort = 4318, agentsError = null,
+  activity = [], historyEnabled = false, importing = false, agentCursor = -1,
 }: DashboardProps) {
   const leftW = Math.floor(columns * 0.62);
   const rightW = columns - leftW;
-  const topH = Math.max(12, Math.floor(rows * 0.44));
-  const midH = Math.max(9, Math.floor(rows * 0.24));
-  const procH = Math.max(6, rows - topH - midH - 2);
-  const gpuH = Math.max(6, Math.floor(topH * 0.45));
+  // header + footer take 2 rows; the rest is two independent columns
+  const bodyH = Math.max(0, rows - 2);
   const clock = new Date().toLocaleTimeString();
 
   // New Relic-style cluster health roll-up: every monitored unit is a node.
@@ -85,13 +97,43 @@ export function Dashboard({
 
   // turned-off tiles vanish entirely; their space goes to the neighbours
   const off = (slot: number) => hidden.includes(layout[slot]);
-  const leftOff = off(0);
-  const rightOff = off(1) && off(2);
+  const shown = (slot: number) => !off(slot);
+  // two columns, each a stack sized by the tiles in it (not by slot):
+  // left 1 / 4 / 6, right 2 / 3 / 5 / 8 / 7, top to bottom
+  const LEFT = [0, 3, 5];
+  const RIGHT = [1, 2, 4, 7, 6];
+  const leftOff = LEFT.every(off);
+  const rightOff = RIGHT.every(off);
+  const leftColW = rightOff ? columns : leftW;
   const rightColW = leftOff ? columns : rightW;
-  const lowerLeftOff = off(3) && off(5);
-  const lowerRightOff = off(4) && off(6);
-  const lowerLeftW = lowerRightOff ? columns : leftW;
-  const lowerRightW = lowerLeftOff ? columns : rightW;
+  const stackItem = (id: TileId, colW: number): StackItem => {
+    switch (id) {
+      // compact tiles: the rows their lines need
+      // GPU's usage chart takes whatever CPU leaves: it just grows taller
+      case 'gpu': return { want: sample.gpu.vramTotal != null ? 7 : 6, min: 5, grow: true };
+      case 'mem': return { want: sample.mem.swaptotal > 0 ? 6 : 4, min: 4 };
+      case 'disk': return { want: 5, min: 5 };
+      // Network stays compact: interfaces, rates, totals
+      case 'net': return { want: 6, min: 4 };
+      // Agents and Processes share the column's spare rows 3:2, so a taller
+      // terminal grows both, Agents more; Agents keeps room for a few
+      // sessions even on small screens and scrolls past what fits
+      case 'agents': return { want: 0, min: AGENT_MIN_H, weight: 3 };
+      case 'proc': return { want: 0, min: 5, weight: 2 };
+      // the whole 7-day grid (with axis and legend when the column is tall)
+      case 'activity': return { want: 0, max: bodyH >= 30 ? ACTIVITY_FULL_H : ACTIVITY_FULL_H - 2 };
+      // CPU grows until every core has its own bar
+      case 'cpu': return { want: 0, min: 4, max: cpuFullHeight(sample.cpu.cpus.length, colW) };
+      default: return { want: 0 };
+    }
+  };
+  const stack = (slots: number[], colW: number): Record<number, number> => {
+    const vis = slots.filter(shown);
+    const hs = stackHeights(vis.map((s) => stackItem(layout[s], colW)), bodyH);
+    return Object.fromEntries(vis.map((s, i) => [s, hs[i]]));
+  };
+  const leftH = stack(LEFT, leftColW);
+  const rightH = stack(RIGHT, rightColW);
 
   const tile = (slot: number, width: number, height: number) => {
     const isSelected = slot === selected;
@@ -110,8 +152,10 @@ export function Dashboard({
         return <DiskTile width={width} height={height} disk={sample.disk} fsio={sample.fsio} selected={isSelected} num={slot + 1} theme={theme} />;
       case 'proc':
         return <ProcTile width={width} height={height} procs={sample.procs} selected={isSelected} num={slot + 1} theme={theme} filter={procFilter} filtering={procFiltering} cursor={procCursor} killTarget={killTarget} notice={procNotice} />;
+      case 'activity':
+        return <ActivityTile width={width} height={height} week={activity} enabled={historyEnabled} importing={importing} selected={isSelected} num={slot + 1} theme={theme} />;
       case 'agents':
-        return <AgentsTile width={width} height={height} sessions={agents} port={agentsPort} error={agentsError} selected={isSelected} num={slot + 1} theme={theme} />;
+        return <AgentsTile width={width} height={height} sessions={agents} port={agentsPort} error={agentsError} selected={isSelected} num={slot + 1} theme={theme} cursor={agentCursor} />;
     }
   };
 
@@ -134,39 +178,33 @@ export function Dashboard({
         </Text>
       </Box>
 
-      <Box height={topH}>
-        {!leftOff && tile(0, rightOff ? columns : leftW, topH)}
+      {/* two columns; a hidden tile's rows go to the others in its column,
+          a hidden column gives the other the full width */}
+      <Box height={bodyH}>
+        {!leftOff && (
+          <Box flexDirection="column" width={leftColW}>
+            {LEFT.map((s) => (leftH[s] > 0 ? <React.Fragment key={s}>{tile(s, leftColW, leftH[s])}</React.Fragment> : null))}
+          </Box>
+        )}
         {!rightOff && (
           <Box flexDirection="column" width={rightColW}>
-            {!off(1) && tile(1, rightColW, off(2) ? topH : gpuH)}
-            {!off(2) && tile(2, rightColW, off(1) ? topH : topH - gpuH)}
-          </Box>
-        )}
-      </Box>
-
-      {/* mid + bottom as two columns: a hidden tile's height flows to its
-          column partner (hide 4 → Network below grows into its room) */}
-      <Box height={midH + procH}>
-        {!lowerLeftOff && (
-          <Box flexDirection="column" width={lowerLeftW}>
-            {!off(3) && tile(3, lowerLeftW, midH + (off(5) ? procH : 0))}
-            {!off(5) && tile(5, lowerLeftW, procH + (off(3) ? midH : 0))}
-          </Box>
-        )}
-        {!lowerRightOff && (
-          <Box flexDirection="column" width={lowerRightW}>
-            {!off(4) && tile(4, lowerRightW, midH + (off(6) ? procH : 0))}
-            {!off(6) && tile(6, lowerRightW, procH + (off(4) ? midH : 0))}
+            {RIGHT.map((s) => (rightH[s] > 0 ? <React.Fragment key={s}>{tile(s, rightColW, rightH[s])}</React.Fragment> : null))}
           </Box>
         )}
       </Box>
 
       <Box height={1} paddingX={1}>
-        <Text dimColor wrap="truncate-end">q quit · space pause · t theme ({theme.label}) · tab select · ←↑↓→ move · ctrl+1-7 tile on/off · f filter · k kill · ⬢ node hive</Text>
+        <Text dimColor wrap="truncate-end">q quit · u usage · space pause · t theme ({theme.label}) · tab select · ←↑↓→ move (↑↓ scroll lists) · 1-8 tile on/off · f filter · k kill · ⬢ node hive</Text>
       </Box>
     </Box>
   );
 }
+
+/** smallest Agents tile: border + header + 3 sessions */
+const AGENT_MIN_H = 6;
+
+/** rows PgUp/PgDn move a list cursor */
+const PAGE = 10;
 
 export interface AppProps {
   /** display mode chosen on the command line / from HIVEMON_THEME */
@@ -189,8 +227,14 @@ export function App({ mode = 'auto', background = 'dark' }: AppProps) {
   const [procPid, setProcPid] = useState<number | null>(null);
   const [killTarget, setKillTarget] = useState<KillTarget | null>(null);
   const [procNotice, setProcNotice] = useState<string | null>(null);
+  /** id of the picked agent session — survives the list re-sorting */
+  const [agentId, setAgentId] = useState<string | null>(null);
   /** startup splash: HiveMon banner + ASCII cat, dismissed after a beat or on any key */
   const [splash, setSplash] = useState(true);
+  /** full-screen Usage view (u): history from the local SQLite database */
+  const [usageOpen, setUsageOpen] = useState(false);
+  const [usageRange, setUsageRange] = useState<UsageRange>('24h');
+  const usage = useUsage(agents, sample, paused, usageOpen, usageRange);
 
   useEffect(() => {
     const id = setTimeout(() => setSplash(false), 1200);
@@ -237,14 +281,30 @@ export function App({ mode = 'auto', background = 'dark' }: AppProps) {
       }
       return;
     }
+    // Usage view is modal: its own keys, then back to the dashboard
+    if (usageOpen) {
+      if (input === 'u' || key.escape) setUsageOpen(false);
+      else if (input === 'q') exit();
+      else if (input === ' ') setPaused((p) => !p);
+      else if (input === 't') setThemeName((n) => nextTheme(n));
+      else if (/^[1-3]$/.test(input)) setUsageRange(USAGE_RANGES[Number(input) - 1]);
+      else if (key.leftArrow || key.rightArrow) {
+        setUsageRange((r) => {
+          const i = USAGE_RANGES.indexOf(r) + (key.rightArrow ? 1 : -1);
+          return USAGE_RANGES[(i + USAGE_RANGES.length) % USAGE_RANGES.length];
+        });
+      }
+      return;
+    }
+    if (input === 'u') { setUsageOpen(true); return; }
     if (input === 'q' || key.escape) exit();
     if (input === ' ') setPaused((p) => !p);
     if (input === 't') setThemeName((n) => nextTheme(n));
     if (input === 'a') void detectBackground().then((b) => { setBg(b); setThemeName('auto'); });
-    // Ctrl+1..7 toggles the tile in that slot. Most terminals send Ctrl+digit
+    // Ctrl+1..8 toggles the tile in that slot. Most terminals send Ctrl+digit
     // as the plain digit, so bare 1..7 works too (the filter prompt above
     // still takes digits as text).
-    if (!key.meta && /^[1-7]$/.test(input)) {
+    if (!key.meta && /^[1-8]$/.test(input)) {
       setTiles((t) => toggleTile(t, Number(input) - 1));
       return;
     }
@@ -266,9 +326,15 @@ export function App({ mode = 'auto', background = 'dark' }: AppProps) {
       setKillTarget({ pid: p.pid, name: p.name });
       return;
     }
-    // with the Processes tile selected, ↑/↓ walk the list instead of moving tiles
-    if (procSelected && (key.upArrow || key.downArrow)) {
-      moveCursor(key.upArrow ? -1 : 1);
+    // with Processes or Agents selected, ↑/↓ (PgUp/PgDn by 10) walk the
+    // list instead of moving tiles; ←/→ still move the tile
+    const step = key.upArrow ? -1 : key.downArrow ? 1 : key.pageUp ? -PAGE : key.pageDown ? PAGE : 0;
+    if (procSelected && step) {
+      moveCursor(step);
+      return;
+    }
+    if (tiles.layout[tiles.sel] === 'agents' && step) {
+      setAgentId((id) => stepAgentCursor(agents, id, step));
       return;
     }
     if (key.tab) setTiles((t) => cycleSelection(t, key.shift));
@@ -287,6 +353,20 @@ export function App({ mode = 'auto', background = 'dark' }: AppProps) {
   }
   if (!sample || !meta) {
     return <Text color={resolveColor(theme, 'rx')}>hivemon: collecting stats…</Text>;
+  }
+
+  if (usageOpen) {
+    return (
+      <UsageView
+        columns={columns}
+        rows={rows}
+        range={usageRange}
+        report={usage.report}
+        enabled={usage.enabled}
+        file={usage.file}
+        theme={theme}
+      />
+    );
   }
 
   const filteredProcs = filterProcs(sample.procs, procFilter);
@@ -312,6 +392,10 @@ export function App({ mode = 'auto', background = 'dark' }: AppProps) {
       agents={agents}
       agentsPort={agentsPort}
       agentsError={agentsError}
+      activity={usage.week}
+      historyEnabled={usage.enabled}
+      importing={usage.importing}
+      agentCursor={agentCursorIndex(agents, agentId)}
     />
   );
 }

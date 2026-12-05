@@ -56,6 +56,43 @@ export function wave3d(
   return grid.map((row) => row.join(''));
 }
 
+/** Vertical bar chart, one column group per value, scaled to the largest
+ *  value (or `max` when given). Each value gets an equal share of `width`
+ *  (a one-char gap between bars when there is room); the top cell of each
+ *  bar uses the ramp for sub-cell precision. A value above zero always
+ *  shows at least the lowest ramp glyph, so small days stay visible.
+ *  Returns `height` rows of exactly `width` chars, plus the column width. */
+export function barChart(
+  values: number[],
+  width: number,
+  height: number,
+  max = 0,
+  glyphs: Glyphs = UNICODE_GLYPHS
+): { rows: string[]; colW: number } {
+  if (width <= 0 || height <= 0 || values.length === 0) return { rows: [], colW: 0 };
+  const vals = values.length > width ? values.slice(-width) : values;
+  const colW = Math.max(1, Math.floor(width / vals.length));
+  const barW = colW >= 3 ? colW - 1 : colW;
+  const m = Math.max(max, ...vals, 0);
+  const grid = Array.from({ length: height }, () => Array<string>(width).fill(' '));
+  vals.forEach((raw, i) => {
+    const v = Math.max(0, raw);
+    let h = m > 0 ? (v / m) * height : 0;
+    if (v > 0 && h < 1 / glyphs.ramp.length) h = 1 / glyphs.ramp.length;
+    const full = Math.floor(h);
+    const frac = h - full;
+    for (let c = 0; c < barW; c++) {
+      const x = i * colW + c;
+      if (x >= width) break;
+      for (let r = 0; r < full && r < height; r++) grid[height - 1 - r][x] = glyphs.full;
+      if (frac > 0 && full < height) {
+        grid[height - 1 - full][x] = glyphs.ramp[Math.min(glyphs.ramp.length - 1, Math.max(0, Math.ceil(frac * glyphs.ramp.length) - 1))];
+      }
+    }
+  });
+  return { rows: grid.map((r) => r.join('')), colW };
+}
+
 export function bar(percent: number, width: number, glyphs: Glyphs = UNICODE_GLYPHS): string {
   if (width <= 0) return '';
   const filled = Math.max(0, Math.min(width, Math.round((percent / 100) * width)));

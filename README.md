@@ -36,10 +36,18 @@ display modes (auto, color).
 - **CPU** — Datadog-style hive blocks: one hexagon per core in a dense hexmap,
   coloured by load, plus a health legend, busy-core count and per-core
   honeycomb bars (`⬢⬢⬢⬡⬡`) when there's room
-- **GPU** — utilization hive (macOS via `ioreg`, NVIDIA via `nvidia-smi`), VRAM when available
+- **GPU** — utilization over time: a chart of the last samples (one column
+  per second, newest on the right) with avg/peak (macOS via `ioreg`, NVIDIA
+  via `nvidia-smi`), VRAM when available
 - **Memory** — RAM + swap honeycomb bars
 - **Network** — interface hive: one node per interface, lit by traffic; rates for the default iface
 - **Disk** — root filesystem honeycomb bar + read/write throughput
+- **Agent activity** — the last 7 days as a dense hive: one connected row
+  of hexagons per day (today at the bottom), each hexagon a slice of the day
+  sized so the row fills the tile, brighter for more tokens, with each day's
+  total on the right — when your agents worked, at a glance. Filled from the
+  usage history (see [Usage over time](#usage-over-time)), including past
+  Claude transcripts; on a short terminal it becomes one row for the week
 - **Processes** — instance list, each row with a health hexagon, process name
   and full command line in separate columns, top by CPU; press `f` to filter
   (by command, name, PID or user), `↑`/`↓` to pick a row and `k` to kill it
@@ -94,8 +102,12 @@ display modes (auto, color).
 Tiles are movable: `Tab` selects a tile (white border, ◆ marker) and the arrow
 keys swap it with the neighbouring tile in that direction. The slot sizes stay
 fixed, so any tile can live in any slot and the layout still reflows on resize.
-Agents is tile #1 by default — sessions get the large top-left slot, CPU sits
-mid-left.
+The screen is two columns, each sized by the tiles in it. Left: 1 Agents,
+4 Agent activity, 6 Processes. Right: 2 CPU, 3 GPU, 5 Disk, 8 Memory,
+7 Network. Agents takes only the rows its sessions need (up to about a third
+of the column) and scrolls beyond that; CPU grows until every core has its
+own bar; GPU, Disk, Memory and Network stay compact, and GPU's usage chart
+takes any rows left over.
 
 ## Install with Homebrew (macOS / Linux)
 ```sh
@@ -187,19 +199,46 @@ semantic slot (`ok`, `warn`, `crit`, `rx`, `tx`, `brand`, or a tile name) and
 - `t` — switch mode (auto ↔ color)
 - `a` — re-sync the monochrome palette to the terminal's background
 - `Tab` / `Shift+Tab` — select next/previous tile
-- `Ctrl+1`…`Ctrl+7` (plain `1`…`7` also works) — turn the tile in that slot
+- `Ctrl+1`…`Ctrl+8` (plain `1`…`8` also works) — turn the tile in that slot
   off/on; slot numbers are shown in the tile titles (`1·Agents …`). A hidden
   tile disappears entirely and its neighbours take over the space — e.g.
-  hiding `4` (Disk) lets Network below grow into its room; press the number
+  hiding `5` (Disk) gives its rows to the other tiles in that column; press the number
   again to bring it back to its old slot. `f` turns the Processes tile back
   on automatically
 - `←` `↑` `↓` `→` — move the selected tile (swaps with its neighbour);
-  with the Processes tile selected, `↑`/`↓` move the process cursor instead
+  with the Processes or Agents tile selected, `↑`/`↓` (and `PgUp`/`PgDn`)
+  scroll its list instead
 - `f` — filter processes (matches command line, name, PID or user; Enter keeps the filter,
   Esc clears it); `↑`/`↓` navigate the filtered list even while typing, and
   the pick stays on the same process as the list re-sorts
 - `k` — kill the highlighted process (sends SIGTERM after `y/n` confirmation);
   the picked row is shown inverted with a `❯` marker
+- `u` — open the Usage view (below); `u` / `Esc` goes back
+
+## Usage over time
+While it runs, hivemon keeps a small local history in SQLite, so you can see
+usage over days, not just this second. Press `u` for the Usage view:
+
+- **Tokens over time** — a bar chart for the last 24 hours (hourly), 7 days
+  or 30 days (daily); switch with `1` `2` `3` or `←` `→`
+- **By agent** — tokens, time spent working and session count per tool
+- **By model** — tokens and sessions per model (cost columns appear when
+  agents report cost)
+- **Machine** — average CPU and memory load over the same buckets, plus
+  token totals for today, 7 days, 30 days and all time
+
+Claude usage comes from Claude Code's transcripts (`~/.claude/projects`),
+using their own timestamps: on first run hivemon imports the transcripts
+already on disk in the background (a few seconds for ~1 GB), then picks up
+new and changed ones every 5 minutes, so the Agent activity tile and this view
+show past days right away. Re-reading a transcript never double counts.
+Telemetry sessions are recorded as they report.
+
+The history stays on your machine at `~/.local/share/hivemon/usage.db`
+(`$XDG_DATA_HOME/hivemon/usage.db` when set). `HIVEMON_DB=/path/to/file.db`
+moves it; `HIVEMON_HISTORY=0` turns recording off. Rows older than 180 days are
+pruned. It uses Node's built-in `node:sqlite` (Node 22.5+); on older Node the
+Usage view says history is off and everything else works as before.
 
 ## Build
 ```sh

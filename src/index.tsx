@@ -21,6 +21,9 @@ if (args.includes('--help') || args.includes('-h')) {
         terminal's background, so its own tint (sepia, …) shows through.
         color uses fixed btop-like colours.
  Keys:  q quit · space pause · t theme · a re-sync background · tab select · ←↑↓→ move
+        u usage over time (24h / 7d / 30d) from a local SQLite history
+ History: ~/.local/share/hivemon/usage.db (HIVEMON_DB to move it,
+        HIVEMON_HISTORY=0 to turn it off). Needs Node 22.5+; off otherwise.
 Needs a real terminal of at least 80×24.`);
   process.exit(0);
 }
