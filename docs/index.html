@@ -254,6 +254,16 @@
     }
     .shot img { width: 100%; height: auto; border-radius: 12px; display: block; }
     .shot figcaption { color: var(--dim); font-size: .88rem; margin: 1.1rem auto 0; text-align: center; max-width: 620px; }
+    .modes { display: flex; justify-content: center; gap: .35rem; margin: 0 auto 1.1rem; }
+    .modes button {
+      font: inherit; font-size: .82rem; letter-spacing: .02em; cursor: pointer; padding: .38rem .95rem;
+      color: var(--dim); background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px;
+      transition: color .15s, border-color .15s, background .15s;
+    }
+    .modes button:hover { color: var(--honey); border-color: var(--honey); }
+    .modes button[aria-pressed="true"] { color: #1a140d; background: var(--honey); border-color: var(--honey); }
+    .modes code { font-size: .78rem; color: inherit; background: none; padding: 0; opacity: .7; }
+    .shot [data-mode][hidden] { display: none; }
 
     /* Cards / bento */
     .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
@@ -467,10 +477,16 @@
       <p class="sub">hivemon live — your agents and all eight tiles, updating in real time.</p>
     </div>
     <figure class="shot reveal">
-      <div class="frame">
-        <img src="hivemon.gif" width="1280" height="720" loading="lazy" alt="hivemon running live in a dark terminal: the Agents tile with three claude sessions working, next to GPU, memory, CPU, disk, process and network tiles">
+      <div class="modes" role="group" aria-label="Display mode">
+        <button type="button" data-show="auto" aria-pressed="true">Auto</button>
+        <button type="button" data-show="color" aria-pressed="false">Color <code>--theme=color</code></button>
       </div>
-      <figcaption>hivemon live on a dark terminal — three claude sessions working in the Agents tile while CPU, memory, disk, processes and network update around them.</figcaption>
+      <div class="frame">
+        <img data-mode="auto" src="hivemon.gif" width="1280" height="720" loading="lazy" alt="hivemon running live in a dark terminal: the Agents tile with three claude sessions working, next to GPU, memory, CPU, disk, process and network tiles">
+        <img data-mode="color" hidden src="hivemon-color.gif" width="1280" height="720" loading="lazy" alt="hivemon in color mode: each tile has its own colour, with green, amber and red levels in the CPU, GPU, disk and memory meters and a green Agent activity grid">
+      </div>
+      <figcaption data-mode="auto">hivemon live on a dark terminal — claude sessions working in the Agents tile while CPU, GPU, agent activity, disk, processes and network update around them.</figcaption>
+      <figcaption data-mode="color" hidden>Color mode (<code>hivemon -t color</code>, or press <code>t</code>) — every tile gets its own colour, with green / amber / red levels on the meters.</figcaption>
     </figure>
   </section>
 
@@ -716,6 +732,12 @@ claude</code></pre>
 </footer>
 
 <script>
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest('.modes button'); if (!b) return;
+  var fig = b.closest('.shot'), m = b.getAttribute('data-show');
+  fig.querySelectorAll('.modes button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+  fig.querySelectorAll('[data-mode]').forEach(function (e) { e.hidden = e.getAttribute('data-mode') !== m; });
+});
 document.addEventListener('click', function (ev) {
   var btn = ev.target.closest('.copy'); if (!btn) return;
   var box = btn.closest('.install, .codebox');
