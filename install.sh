@@ -71,7 +71,7 @@ if ! npm link 2>/dev/null; then
   die "npm link failed (permissions?). Try: sudo bash install.sh, or run 'npm start' inside $src"
 fi
 
-echo "✔ Installed hivemon ${VERSION} — run 'hivemon' in a terminal at least 80×24."
+echo "✔ Installed hivemon ${VERSION} — run 'hivemon' (or 'hmon') in a terminal at least 80×24."
 
 # --- Agents tile: opt-in Claude Code telemetry -------------------------------
 # hivemon's Agents tile shows live Claude Code sessions when the shell exports

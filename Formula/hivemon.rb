@@ -32,6 +32,7 @@ class Hivemon < Formula
     libexec.install Dir["*"]
     chmod 0755, libexec/"dist/index.js"
       bin.install_symlink libexec/"dist/index.js" => "hivemon"
+      bin.install_symlink libexec/"dist/index.js" => "hmon"
     end
 
     # Append the Claude Code OTLP telemetry exports to the user's shell rc so

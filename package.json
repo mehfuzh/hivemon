@@ -29,7 +29,8 @@
     "LICENSE"
   ],
   "bin": {
-    "hivemon": "dist/index.js"
+    "hivemon": "dist/index.js",
+    "hmon": "dist/index.js"
   },
   "scripts": {
     "dev": "tsx src/index.tsx",

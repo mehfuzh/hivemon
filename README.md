@@ -8,10 +8,10 @@ hives — plus a live **Agents** tile for every `claude`, `opencode` and
 systeminformation.
 
 hivemon (**hive** + **mon**itor) was previously called atop, and qtop
-before that; it's one tool, one command: `hivemon`. The name is unclaimed
-on npm, GitHub and Homebrew, so the package, repo, formula and binary all
-share it — no `-tui` suffix, no aliases, and no clash with the distro's
-Advanced TOP (`atop`) on Linux.
+before that; it's one tool, one command: `hivemon`, with `hmon` as a
+short alias. The name is unclaimed on npm, GitHub and Homebrew, so the
+package, repo, formula and binary all share it — no `-tui` suffix, and no
+clash with the distro's Advanced TOP (`atop`) on Linux.
 
 ![hivemon screenshot](docs/screenshot.png)
 
@@ -114,7 +114,7 @@ takes any rows left over.
 brew install mehfuzh/tap/hivemon
 ```
 Builds from the tagged release with Homebrew's own Node — nothing else
-needed. Installs `hivemon` on your PATH. Upgrade with `brew upgrade hivemon`,
+needed. Installs `hivemon` (and its short alias `hmon`) on your PATH. Upgrade with `brew upgrade hivemon`,
 remove with `brew uninstall hivemon`, sanity-check with
 `brew test mehfuzh/tap/hivemon`.
 After install, the formula appends the optional Claude Code telemetry
@@ -132,7 +132,8 @@ Requires Node.js 18+:
 ```sh
 npm install -g hivemon
 ```
-Installs the `hivemon` command — the package and the binary share the name.
+Installs the `hivemon` command — the package and the binary share the name —
+plus `hmon`, a short alias for it.
 
 ## Install with curl (from the GitHub release)
 Requires Node.js 18+ and npm. Downloads the release source, builds it, and
@@ -151,7 +152,7 @@ tile — answering `y` appends the Claude Code OTLP exports to your `~/.zshrc`
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mehfuzh/hivemon/main/install.sh | HIVEMON_TELEMETRY=yes bash
 ```
-Then run `hivemon` from any terminal (at least 80×24). To uninstall: `npm unlink -g hivemon`.
+Then run `hivemon` (or `hmon`) from any terminal (at least 80×24). To uninstall: `npm unlink -g hivemon`.
 
 ## Run from source
 ```sh
@@ -247,7 +248,7 @@ npm start
 ```
 
 ## Launch as `hivemon`
-Install the `bin` entry globally so you can type `hivemon` in any terminal:
+Install the `bin` entries globally so you can type `hivemon` (or `hmon`) in any terminal:
 ```sh
 npm run build
 chmod +x dist/index.js
