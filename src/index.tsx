@@ -4,6 +4,7 @@ import { render } from 'ink';
 import { App } from './App.js';
 import { parseThemeRequest } from './lib/theme.js';
 import { detectBackground } from './lib/terminal.js';
+import { flickerFreeStdout } from './lib/paint.js';
 import { VERSION } from './lib/version.js';
 
 const args = process.argv.slice(2);
@@ -37,7 +38,7 @@ if (!process.stdin.isTTY) {
 async function main() {
   const mode = parseThemeRequest(args, process.env.HIVEMON_THEME ?? process.env.ATOP_THEME ?? process.env.QTOP_THEME);
   const bg = await detectBackground();
-  render(<App mode={mode} background={bg} />);
+  render(<App mode={mode} background={bg} />, { stdout: flickerFreeStdout(process.stdout) });
 }
 
 void main();
