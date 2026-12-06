@@ -147,7 +147,7 @@ If Node.js 18+ or npm is missing, it installs them with your package manager
 `sudo` when you aren't root. It asks first when it can; pre-answer with
 `HIVEMON_INSTALL_DEPS=yes` (or `no` to only print the command).
 
-Pick a specific release with `HIVEMON_VERSION` (defaults to `v0.6.0`):
+Pick a specific release with `HIVEMON_VERSION` (defaults to `v0.7.0`):
 ```sh
 curl -fsSL https://hivemon.dev/install.sh | HIVEMON_VERSION=v0.2.0 bash
 ```

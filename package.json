@@ -1,6 +1,6 @@
 {
   "name": "hivemon",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "hivemon — an agentic process monitor: btop-like tiled system monitor TUI with live AI-agent sessions",
   "type": "module",
   "license": "Apache-2.0",
