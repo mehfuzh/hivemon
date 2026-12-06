@@ -73,7 +73,7 @@ export function AgentsTile({ width, height, sessions, port, error = null, select
           const model = full.length > modelW ? full.slice(0, modelW - 1) + '…' : full;
           return (
         <Text key={s.id} wrap="truncate-end" inverse={isCursor} bold={isCursor}>
-          <Text color={resolveColor(theme, STATE_SLOT[s.state])}>{STATE_GLYPH[s.state]}</Text>{' '}
+          <Text color={resolveColor(theme, s.state === 'working' ? KIND_SLOT[s.kind] : STATE_SLOT[s.state])}>{STATE_GLYPH[s.state]}</Text>{' '}
           <Text color={resolveColor(theme, KIND_SLOT[s.kind])}>{s.kind.padEnd(8)}</Text>{' '}
           {shortId(s.id).padEnd(9)}
             {model.padEnd(modelW)}{' '}

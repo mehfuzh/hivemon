@@ -45,6 +45,27 @@ export function isAnsiColor(value: string): value is AnsiColor {
   return (ANSI_COLORS as string[]).includes(value);
 }
 
+/** A fixed truecolor value, `#rrggbb`. */
+export type HexColor = `#${string}`;
+
+/**
+ * What a theme slot may hold: a terminal colour name, or — only for brand
+ * colours that must look the same in every terminal — a fixed hex value.
+ */
+export type ThemeColor = AnsiColor | HexColor;
+
+export function isHexColor(value: string): value is HexColor {
+  return /^#[0-9a-fA-F]{6}$/.test(value);
+}
+
+/**
+ * Claude's brand orange. A terminal's magenta can be pink, purple or lavender,
+ * so the claude slots use the brand colour itself instead of an ANSI slot.
+ * The darker tone keeps it readable on light terminals.
+ */
+export const CLAUDE_ORANGE: HexColor = '#d97757';
+export const CLAUDE_ORANGE_DARK: HexColor = '#c15f3c';
+
 /** Semantic colour slots — what a colour *means*, never which one it is. */
 export type ColorSlot =
   /** normal text */
@@ -79,16 +100,16 @@ export const COLOR_SLOTS: ColorSlot[] = [
 export interface Theme {
   name: ThemeName;
   label: string;
-  /** terminal colour name behind every semantic slot */
-  colors: Record<ColorSlot, AnsiColor>;
+  /** terminal colour name (or brand hex) behind every semantic slot */
+  colors: Record<ColorSlot, ThemeColor>;
   /** main foreground colour */
-  fg: AnsiColor;
+  fg: ThemeColor;
   /** dimmed text colour */
-  muted: AnsiColor;
+  muted: ThemeColor;
   /** colour of the selected tile */
-  accent: AnsiColor;
+  accent: ThemeColor;
   /** per-tile colours */
-  tileColors: Record<TileId, AnsiColor>;
+  tileColors: Record<TileId, ThemeColor>;
   /** border style for the tiles */
   borderStyle: 'single' | 'round' | 'bold' | 'double' | 'classic' | 'arrow';
   glyphs: Glyphs;
@@ -99,7 +120,7 @@ export interface Theme {
 /** Fill a theme's slots, keeping fg/muted/accent and the tile slots in sync. */
 function withSlots(
   theme: Omit<Theme, 'colors' | 'fg' | 'muted' | 'accent' | 'tileColors'>,
-  colors: Record<ColorSlot, AnsiColor>
+  colors: Record<ColorSlot, ThemeColor>
 ): Theme {
   return {
     ...theme,
@@ -138,8 +159,8 @@ export const COLOR_THEME: Theme = withSlots(
     crit: 'red',
     rx: 'cyan',
     tx: 'magenta',
-    brand: 'magenta',
-    claude: 'magentaBright',
+    brand: CLAUDE_ORANGE,
+    claude: CLAUDE_ORANGE,
     docent: 'cyanBright',
     opencode: 'greenBright',
     cpu: 'green',
@@ -148,7 +169,7 @@ export const COLOR_THEME: Theme = withSlots(
     net: 'blue',
     disk: 'red',
     proc: 'cyan',
-    agents: 'magentaBright',
+    agents: CLAUDE_ORANGE,
     activity: 'greenBright',
   }
 );
@@ -176,8 +197,8 @@ export const LIGHT_COLOR_THEME: Theme = withSlots(
     crit: 'red',
     rx: 'cyan',
     tx: 'magenta',
-    brand: 'magenta',
-    claude: 'magenta',
+    brand: CLAUDE_ORANGE_DARK,
+    claude: CLAUDE_ORANGE_DARK,
     docent: 'cyan',
     opencode: 'green',
     cpu: 'green',
@@ -186,7 +207,7 @@ export const LIGHT_COLOR_THEME: Theme = withSlots(
     net: 'blue',
     disk: 'red',
     proc: 'cyan',
-    agents: 'magenta',
+    agents: CLAUDE_ORANGE_DARK,
     activity: 'green',
   }
 );
@@ -301,9 +322,9 @@ export function nextTheme(name: ThemeName): ThemeName {
 export type ThemeRequest = ThemeName;
 
 /**
- * Like parseTheme, but returns the requested *mode* including `auto`
- * (the default): the color palette is then synced to the terminal's background.
- * Unknown values fall back to auto; argv wins over the environment.
+ * Like parseTheme, but returns the requested *mode*: `color` (the default) or
+ * `auto`; either palette is then matched to the terminal's background.
+ * Unknown values fall back to color; argv wins over the environment.
  */
 export function parseThemeRequest(argv: string[] = [], env?: string): ThemeRequest {
   const asRequest = (value: string | undefined): ThemeRequest | null => {
@@ -322,7 +343,7 @@ export function parseThemeRequest(argv: string[] = [], env?: string): ThemeReque
       if (request) return request;
     }
   }
-  return asRequest(env) ?? 'auto';
+  return asRequest(env) ?? 'color';
 }
 
   /**
@@ -357,17 +378,17 @@ export function parseTheme(argv: string[] = [], env?: string): Theme {
 }
 
 /** The terminal colour name behind a slot, ignoring the mono collapse. */
-export function slotColor(theme: Theme, slot: ColorSlot): AnsiColor {
+export function slotColor(theme: Theme, slot: ColorSlot): ThemeColor {
   return theme.colors[slot] ?? theme.colors.fg;
 }
 
 /** Colour of a tile in this theme. */
-export function tileColor(theme: Theme, id: TileId): AnsiColor {
+export function tileColor(theme: Theme, id: TileId): ThemeColor {
   return slotColor(theme, id);
 }
 
 /** Map a semantic slot (ok/warn/crit/rx/tx/…) onto a terminal colour. */
-export function resolveColor(theme: Theme, slot?: ColorSlot): AnsiColor | undefined {
+export function resolveColor(theme: Theme, slot?: ColorSlot): ThemeColor | undefined {
   if (!slot) return undefined;
   return slotColor(theme, slot);
 }

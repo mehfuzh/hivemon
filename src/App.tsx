@@ -21,7 +21,7 @@ import { fmtUptime } from './lib/format.js';
 import { DEFAULT_LAYOUT, moveTile, cycleSelection, stackHeights, toggleTile, type StackItem, type TileId, type TileState, type Dir } from './lib/layout.js';
 import { ACTIVITY_FULL_H } from './lib/activity.js';
 import type { Meta, Sample } from './lib/stats.js';
-import { COLOR_THEME, monoThemeFor, nextTheme, resolveColor, type Theme, type ThemeName } from './lib/theme.js';
+import { COLOR_THEME, colorThemeFor, monoThemeFor, nextTheme, resolveColor, type Theme, type ThemeName } from './lib/theme.js';
 import { detectBackground, type Background } from './lib/terminal.js';
 import { loadSlot } from './lib/graph.js';
 import { VERSION } from './lib/version.js';
@@ -213,12 +213,13 @@ export interface AppProps {
   background?: Background;
 }
 
-export function App({ mode = 'auto', background = 'dark' }: AppProps) {
+export function App({ mode = 'color', background = 'dark' }: AppProps) {
   const { exit } = useApp();
   const { sample, meta, hist, paused, setPaused } = useStats(1000);
   const { sessions: agents, port: agentsPort, error: agentsError } = useAgents(paused);
   const { columns, rows } = useTerminalSize();
-  const [tiles, setTiles] = useState<TileState>({ layout: DEFAULT_LAYOUT, sel: 0 });
+  // nothing selected at start: no tile border accent, no highlighted agent row; Tab selects
+  const [tiles, setTiles] = useState<TileState>({ layout: DEFAULT_LAYOUT, sel: -1 });
   const [themeName, setThemeName] = useState<ThemeName>(mode);
   const [bg, setBg] = useState<Background>(background);
   const [procFilter, setProcFilter] = useState('');
@@ -252,7 +253,7 @@ export function App({ mode = 'auto', background = 'dark' }: AppProps) {
   // matched to that background; color keeps the btop-like hues.
   const theme: Theme = themeName === 'auto'
     ? monoThemeFor(bg)
-    : COLOR_THEME;
+    : colorThemeFor(bg);
 
   useInput((input, key) => {
     // any key skips the startup splash

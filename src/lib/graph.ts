@@ -1,4 +1,4 @@
-import { COLOR_THEME, UNICODE_GLYPHS, slotColor, type AnsiColor, type ColorSlot, type Glyphs } from './theme.js';
+import { COLOR_THEME, UNICODE_GLYPHS, slotColor, type ThemeColor, type ColorSlot, type Glyphs } from './theme.js';
 
 /** Single-row sparkline. max=0 means auto-scale to the data. */
 export function spark(values: number[], width: number, max = 100, glyphs: Glyphs = UNICODE_GLYPHS): string {
@@ -120,6 +120,6 @@ export function cpuSlot(cpu: number): ColorSlot | undefined {
 }
 
 /** Terminal colour for a load percentage under the default colour theme. */
-export function loadColor(percent: number): AnsiColor {
+export function loadColor(percent: number): ThemeColor {
   return slotColor(COLOR_THEME, loadSlot(percent));
 }

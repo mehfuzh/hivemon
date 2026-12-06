@@ -135,3 +135,10 @@ test('stackHeights: uncapped flexible tiles split spare rows by weight', () => {
   // taller terminal: both grow, Agents more
   assert.deepEqual(stackHeights(items, 52), [24, 11, 17]);
 });
+
+test('no tile is selected at start; Tab picks the first, Shift+Tab the last', () => {
+  const none: TileState = { layout: DEFAULT_LAYOUT, sel: -1 };
+  assert.equal(cycleSelection(none).sel, 0);
+  assert.equal(cycleSelection(none, true).sel, SLOT_COUNT - 1);
+  assert.equal(moveTile(none, 'down'), none); // arrows do nothing until something is selected
+});

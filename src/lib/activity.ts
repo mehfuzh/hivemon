@@ -16,6 +16,21 @@ export interface SlotCell {
   now: boolean;
   /** later today: drawn blank */
   future: boolean;
+  /** the agent kind with the most tokens in this cell, if known */
+  kind?: string;
+}
+
+/** Add one step's per-kind tokens into a running tally. */
+export function addKinds(into: Record<string, number>, from?: Record<string, number>): Record<string, number> {
+  if (from) for (const [k, v] of Object.entries(from)) into[k] = (into[k] ?? 0) + v;
+  return into;
+}
+
+/** The kind with the most tokens (ties: first seen); undefined when empty. */
+export function topKind(tally: Record<string, number>): string | undefined {
+  let best: string | undefined;
+  for (const [k, v] of Object.entries(tally)) if (v > 0 && (best == null || v > tally[best])) best = k;
+  return best;
 }
 
 /** Quartile thresholds of the non-zero values (like GitHub's levels), so a
@@ -61,7 +76,9 @@ export function activityCells(days: DayQuarters[], cells: number, nowMs = Date.n
     const [a, b] = span(c, cells);
     const tokens = d.q.slice(a, b).reduce((x, y) => x + y, 0);
     const today = di === last;
-    return { tokens, level: 0 as Level, now: today && a <= nowQ && nowQ < b, future: today && a > nowQ };
+    const tally: Record<string, number> = {};
+    for (let i = a; i < b; i++) addKinds(tally, d.kinds?.[i]);
+    return { tokens, level: 0 as Level, now: today && a <= nowQ && nowQ < b, future: today && a > nowQ, kind: topKind(tally) };
   }));
   const th = levelThresholds(rows.flat().filter((c) => !c.future).map((c) => c.tokens));
   for (const c of rows.flat()) c.level = c.future ? 0 : levelFor(c.tokens, th);

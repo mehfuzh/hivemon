@@ -6,8 +6,8 @@ import {
 } from '../src/lib/theme.js';
 import { backgroundFromColorFgbg, isLightColor, parseOsc11 } from '../src/lib/terminal.js';
 
-test('parseThemeRequest defaults to auto and reads explicit modes', () => {
-  assert.equal(parseThemeRequest([], undefined), 'auto');
+test('parseThemeRequest defaults to color and reads explicit modes', () => {
+  assert.equal(parseThemeRequest([], undefined), 'color');
   assert.equal(parseThemeRequest(['--theme=auto']), 'auto');
   assert.equal(parseThemeRequest(['--theme', 'auto']), 'auto');
   assert.equal(parseThemeRequest(['-t', 'auto']), 'auto');
@@ -18,11 +18,11 @@ test('parseThemeRequest defaults to auto and reads explicit modes', () => {
   assert.equal(parseThemeRequest([], 'color'), 'color');
 });
 
-test('parseThemeRequest: unknown values fall back to auto, argv wins over env', () => {
-  assert.equal(parseThemeRequest(['--theme=garbage']), 'auto');
-  assert.equal(parseThemeRequest([], 'garbage'), 'auto');
-  assert.equal(parseThemeRequest(['--theme=dark']), 'auto');   // removed mode
-  assert.equal(parseThemeRequest(['--theme=white']), 'auto');  // removed mode
+test('parseThemeRequest: unknown values fall back to color, argv wins over env', () => {
+  assert.equal(parseThemeRequest(['--theme=garbage']), 'color');
+  assert.equal(parseThemeRequest([], 'garbage'), 'color');
+  assert.equal(parseThemeRequest(['--theme=dark']), 'color');   // removed mode
+  assert.equal(parseThemeRequest(['--theme=white']), 'color');  // removed mode
   assert.equal(parseThemeRequest(['--theme=color'], 'auto'), 'color');
   assert.equal(parseThemeRequest(['--theme=auto'], 'color'), 'auto');
 });
@@ -72,4 +72,9 @@ test('backgroundFromColorFgbg reads the last field', () => {
   assert.equal(backgroundFromColorFgbg(undefined), null);
   assert.equal(backgroundFromColorFgbg(''), null);
   assert.equal(backgroundFromColorFgbg('15;99'), null);
+});
+
+test('color mode matches the terminal background too', () => {
+  assert.equal(colorThemeFor('dark').fg, 'white');
+  assert.equal(colorThemeFor('light').fg, 'black');
 });

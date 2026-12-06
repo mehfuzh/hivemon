@@ -20,7 +20,7 @@ export const SLOT_COUNT = DEFAULT_LAYOUT.length;
 export interface TileState {
   /** slot index -> tile occupying it */
   layout: TileId[];
-  /** currently selected slot */
+  /** currently selected slot; -1 when nothing is selected (the start) */
   sel: number;
   /** tiles turned off (Ctrl+1..8); they keep their slot in the layout, but
    *  are not drawn — neighbouring tiles take over their space */
@@ -67,8 +67,10 @@ export function toggleTile(state: TileState, slot: number): TileState {
   };
 }
 
-/** Cycle the selection through the slots (Tab / Shift+Tab). */
+/** Cycle the selection through the slots (Tab / Shift+Tab); from no
+ *  selection, Tab picks the first slot and Shift+Tab the last. */
 export function cycleSelection(state: TileState, backwards = false): TileState {
+  if (state.sel < 0) return { ...state, sel: backwards ? SLOT_COUNT - 1 : 0 };
   const step = backwards ? SLOT_COUNT - 1 : 1;
   return { ...state, sel: (state.sel + step) % SLOT_COUNT };
 }

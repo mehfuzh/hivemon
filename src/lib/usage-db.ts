@@ -374,23 +374,33 @@ export interface DayQuarters {
   start: number;
   /** tokens in each local 15-minute step of the day, 0..95 */
   q: number[];
+  /** tokens per agent kind in each step (only steps with usage), for colour */
+  kinds?: Array<Record<string, number> | undefined>;
 }
 
 /** Tokens per local 15 minutes for the last `days` days, oldest first,
  *  ending today — the Agent activity tile's data. */
 export function weekTokens(db: SqlDb, days = 7, nowMs = Date.now()): DayQuarters[] {
   const starts = dayStarts(days, nowMs);
-  const out = starts.map((start) => ({ start, q: Array<number>(QUARTERS).fill(0) }));
+  const out: DayQuarters[] = starts.map((start) => ({
+    start, q: Array<number>(QUARTERS).fill(0), kinds: Array(QUARTERS).fill(undefined),
+  }));
   const rows = db.prepare(
-    `SELECT (bucket / ${QUARTER_MS}) * ${QUARTER_MS} AS t, SUM(tokens) AS v
-       FROM agent_usage WHERE bucket >= ? GROUP BY t`
-  ).all(starts[0]) as Array<{ t: number; v: number }>;
+    `SELECT (bucket / ${QUARTER_MS}) * ${QUARTER_MS} AS t, kind, SUM(tokens) AS v
+       FROM agent_usage WHERE bucket >= ? GROUP BY t, kind`
+  ).all(starts[0]) as Array<{ t: number; kind: string; v: number }>;
   for (const r of rows) {
     const t = Number(r.t);
     const i = indexFor(starts, t);
     if (i < 0) continue;
     const d = new Date(t);
-    out[i].q[Math.min(QUARTERS - 1, d.getHours() * 4 + Math.floor(d.getMinutes() / 15))] += Number(r.v);
+    const qi = Math.min(QUARTERS - 1, d.getHours() * 4 + Math.floor(d.getMinutes() / 15));
+    const v = Number(r.v);
+    out[i].q[qi] += v;
+    if (v > 0) {
+      const k = (out[i].kinds![qi] ??= {});
+      k[r.kind] = (k[r.kind] ?? 0) + v;
+    }
   }
   return out;
 }

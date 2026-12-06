@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   ANSI_COLORS, COLOR_SLOTS, COLOR_THEME, LIGHT_COLOR_THEME, LIGHT_MONO_THEME, MONO_THEME,
   THEME_NAMES, UNICODE_GLYPHS,
-  getTheme, isAnsiColor, isThemeName, nextTheme, parseTheme, resolveColor, slotColor, tileColor,
+  getTheme, isAnsiColor, isHexColor, CLAUDE_ORANGE, CLAUDE_ORANGE_DARK, isThemeName, nextTheme, parseTheme, resolveColor, slotColor, tileColor,
 } from '../src/lib/theme.js';
 
 test('getTheme returns the mono palette for auto, color palette for color', () => {
@@ -56,8 +56,10 @@ test('resolveColor maps semantic slots to terminal colours', () => {
 test('every theme fills every slot with a terminal colour name', () => {
   for (const t of [COLOR_THEME, LIGHT_COLOR_THEME, MONO_THEME, LIGHT_MONO_THEME]) {
     for (const slot of COLOR_SLOTS) {
-      assert.ok(isAnsiColor(slotColor(t, slot)), `${t.name}/${slot}`);
-      assert.ok(ANSI_COLORS.includes(slotColor(t, slot)));
+      const c = slotColor(t, slot);
+      // only the brand slots may carry a fixed hex — everything else follows the terminal palette
+      if (isHexColor(c)) assert.ok(['brand', 'claude', 'agents'].includes(slot), `${t.name}/${slot} = ${c}`);
+      else assert.ok(isAnsiColor(c) && ANSI_COLORS.includes(c), `${t.name}/${slot}`);
     }
     // fg/muted/accent and the tile slots stay in sync with the slot table
     assert.equal(t.fg, t.colors.fg);
@@ -91,4 +93,11 @@ test('mono themes use only black/white/gray slots — no hues', () => {
   }
   assert.equal(MONO_THEME.fg, 'white');
   assert.equal(LIGHT_MONO_THEME.fg, 'black');
+});
+
+test('claude uses its brand orange in color mode, on dark and light terminals', () => {
+  assert.equal(slotColor(COLOR_THEME, 'claude'), CLAUDE_ORANGE);
+  assert.equal(tileColor(COLOR_THEME, 'agents'), CLAUDE_ORANGE);
+  assert.equal(slotColor(COLOR_THEME, 'brand'), CLAUDE_ORANGE);
+  assert.equal(slotColor(LIGHT_COLOR_THEME, 'claude'), CLAUDE_ORANGE_DARK);
 });

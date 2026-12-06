@@ -21,9 +21,10 @@ if (args.includes('--help') || args.includes('-h')) {
  Usage: hivemon [--theme=auto|color]   (or HIVEMON_THEME=… )
         hivemon setup   add the Claude Code telemetry exports to ~/.zshrc / ~/.bashrc
         (hmon is a short alias for hivemon)
-        auto (default) is monochrome: black/white/gray matched to your
-        terminal's background, so its own tint (sepia, …) shows through.
-        color uses fixed btop-like colours.
+        color (default) gives every tile its own btop-like colour, with
+        claude in its brand orange.
+        auto is monochrome: black/white/gray matched to your terminal's
+        background, so its own tint (sepia, …) shows through.
  Keys:  q quit · space pause · t theme · a re-sync background · tab select · ←↑↓→ move
         u usage over time (24h / 7d / 30d) from a local SQLite history
  History: ~/.local/share/hivemon/usage.db (HIVEMON_DB to move it,

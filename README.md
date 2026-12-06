@@ -65,11 +65,13 @@ display modes (auto, color).
   Claude Code telemetry (`claude_code.commit.count` / `pull_request.count`).
   Model names are compacted to fit (`claude-sonnet-4-5-20250929` →
   `sonnet-4.5`); only genuinely long names get an ellipsis.
-     Each known tool gets its own colour in color mode — claude magenta,
+     Each known tool gets its own colour in color mode — claude in its brand orange,
      docent cyan, opencode green (auto/mono collapses them like every slot).
    The rows themselves are the hive: each session's leading hexagon is
-   filled while it's working (`⬢`), amber when blocked, hollow grey
-   (`⬡`) when quiet.
+   filled in its agent's colour while it's working (`⬢`), amber when
+   blocked, hollow grey (`⬡`) when quiet. The Agent activity hive uses the
+   same colours: each hexagon in the colour of the agent that used the most
+   tokens in it.
   hivemon runs its own loopback OTLP/JSON receiver (port 4318, override
   with `HIVEMON_OTLP_PORT`) — no external collector needed. hivemon also scans
   local processes every few seconds, so every running `claude` (and
@@ -179,9 +181,9 @@ npm run dev
 ```
 
 ## Modes
-Two display modes, both in the hive style: `auto` (the default — monochrome
-black/white/gray matched to your terminal's background) and `color` (fixed
-btop-like colours with green/amber/red node health). Both draw bars with
+Two display modes, both in the hive style: `color` (the default — btop-like
+colours with green/amber/red node health, claude in its brand orange) and `auto`
+(monochrome black/white/gray matched to your terminal's background). Both draw bars with
 block/hex glyphs.
 
 In **auto** mode hivemon asks your terminal for its background colour (OSC 11),
@@ -194,17 +196,19 @@ intensity (grey healthy → white warning → bright critical on dark terminals)
 on it. Pick a mode explicitly at launch to
 override:
 ```sh
-hivemon --theme=color     # or: hivemon --theme color / hivemon -t color
-HIVEMON_THEME=color hivemon
-hivemon --theme=auto      # same as the default
+hivemon --theme=auto      # or: hivemon --theme auto / hivemon -t auto
+HIVEMON_THEME=auto hivemon
+hivemon --theme=color     # same as the default
 ```
-Press `t` at runtime to switch modes (auto ↔ color), or `a` to re-detect the
+Press `t` at runtime to switch modes (color ↔ auto), or `a` to re-detect the
 terminal's background and re-sync the monochrome palette to it (switches
 back to auto).
 
 All colours are **terminal colour slots**: themes only name the terminal's 16
-ANSI colours (`green`, `cyan`, `magenta`, `gray`, …) — never hex or RGB values —
-so your terminal's palette decides how hivemon looks. The drawing code asks for a
+ANSI colours (`green`, `cyan`, `magenta`, `gray`, …), so your terminal's palette
+decides how hivemon looks. The one exception is Claude's brand orange (`#d97757`),
+used for claude, the Agents tile and the hivemon name in color mode, so it looks
+the same in every terminal. The drawing code asks for a
 semantic slot (`ok`, `warn`, `crit`, `rx`, `tx`, `brand`, or a tile name) and
 `src/lib/theme.ts` maps it to a colour.
 

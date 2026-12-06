@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { activityCells, cellsFor, hourAxis, levelFor, levelThresholds } from '../src/lib/activity.js';
+import { activityCells, cellsFor, hourAxis, levelFor, levelThresholds, topKind } from '../src/lib/activity.js';
 import { dayStart, openUsageDb, queryUsage, UsageRecorder, weekTokens } from '../src/lib/usage-db.js';
 import { importTranscripts } from '../src/lib/usage-import.js';
 import type { AgentSession } from '../src/lib/agents.js';
@@ -68,6 +68,22 @@ test('weekTokens sums 15-minute steps per local day, oldest first', () => {
   assert.equal(w[6].start, day(0));
   assert.equal(w[6].q[5], 7); // 01:15–01:30
   assert.equal(w[4].q[0], 5);
+  assert.deepEqual(w[6].kinds?.[5], { claude: 7 }); // who used them, for colour
+  assert.equal(w[6].kinds?.[0], undefined);
+});
+
+test('activity cells take the colour of the agent with the most tokens', () => {
+  const q = (marks: Record<number, number>) => Array.from({ length: 96 }, (_, i) => marks[i] ?? 0);
+  const kinds = Array(96).fill(undefined);
+  kinds[0] = { claude: 3, opencode: 10 };
+  kinds[1] = { claude: 20 };
+  kinds[4] = { docent: 5 };
+  const rows = activityCells([{ start: day(-1), q: q({ 0: 13, 1: 20, 4: 5 }), kinds }], 48, NOW);
+  assert.equal(rows[0][0].kind, 'claude'); // 00:00–00:30: claude 23 vs opencode 10
+  assert.equal(rows[0][2].kind, 'docent');
+  assert.equal(rows[0][1].kind, undefined); // no usage
+  assert.equal(topKind({}), undefined);
+  assert.equal(topKind({ a: 1, b: 2 }), 'b');
 });
 
 test('importTranscripts backfills once, skips unchanged files, agrees with live recording', async () => {
