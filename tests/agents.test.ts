@@ -243,10 +243,13 @@ test('agentsRollup: fleet counts, cost only when non-zero, commits/PRs', () => {
   assert.equal(agentsRollup([]), '');
 });
 
-test('telemetryHint: configured shell shows "no agent configured", otherwise the env snippet', () => {
-  assert.deepEqual(telemetryHint(4318, true), ['no agent configured']);
+test('telemetryHint: configured shell waits for data, otherwise the env snippet', () => {
+  const waiting = telemetryHint(4318, true);
+  assert.equal(waiting[0], 'no telemetry data yet');
+  assert.ok(waiting.some((l) => /waiting for the first agent/.test(l)));
+  assert.ok(waiting.some((l) => l.includes('127.0.0.1:4318')));
   const hint = telemetryHint(4444, false);
-  assert.match(hint[0], /no agent telemetry yet/);
+  assert.match(hint[0], /no telemetry data yet/);
   assert.ok(hint.some((l) => l.includes('CLAUDE_CODE_ENABLE_TELEMETRY=1')));
   assert.ok(hint.some((l) => l.includes('http://127.0.0.1:4444')));
 });

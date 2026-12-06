@@ -230,7 +230,7 @@ export function App({ mode = 'color', background = 'dark' }: AppProps) {
   const [procNotice, setProcNotice] = useState<string | null>(null);
   /** id of the picked agent session — survives the list re-sorting */
   const [agentId, setAgentId] = useState<string | null>(null);
-  /** startup splash: HiveMon banner + ASCII cat, dismissed after a beat or on any key */
+  /** startup card: wordmark, version and run info, dismissed after a beat or on any key */
   const [splash, setSplash] = useState(true);
   /** full-screen Usage view (u): history from the local SQLite database */
   const [usageOpen, setUsageOpen] = useState(false);
@@ -347,7 +347,7 @@ export function App({ mode = 'color', background = 'dark' }: AppProps) {
     if (dir) setTiles((t) => moveTile(t, dir));
   });
 
-  if (splash) return <Splash theme={theme} />;
+  if (splash) return <Splash theme={theme} port={agentsPort} historyFile={usage.enabled ? usage.file : null} />;
 
   if (columns < 80 || rows < 24) {
     return <Text color={resolveColor(theme, 'crit')}>hivemon needs a terminal of at least 80×24 (got {columns}×{rows})</Text>;

@@ -364,15 +364,22 @@ export function agentsRollup(sessions: AgentSession[]): string {
 }
 
 /** Empty-state text. When the shell already exports the telemetry vars
- *  (e.g. from ~/.zshrc), just say no agent is configured yet; otherwise
- *  show the setup snippet — graceful degradation. */
+ *  (e.g. from ~/.zshrc), everything is set up and hivemon is just waiting
+ *  for the first data, like a fresh analytics property; otherwise show the
+ *  setup snippet — graceful degradation. */
 export function telemetryHint(
   port: number,
   configured = process.env.CLAUDE_CODE_ENABLE_TELEMETRY === '1'
 ): string[] {
-  if (configured) return ['no agent configured'];
+  if (configured) {
+    return [
+      'no telemetry data yet',
+      'waiting for the first agent — start claude, opencode or docent',
+      `listening on 127.0.0.1:${port}`,
+    ];
+  }
   return [
-    'no agent telemetry yet — run `hivemon setup`, or in the shell you run claude from:',
+    'no telemetry data yet — run `hivemon setup`, or in the shell you run claude from:',
     'export CLAUDE_CODE_ENABLE_TELEMETRY=1',
     'export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp',
     'export OTEL_EXPORTER_OTLP_PROTOCOL=http/json',

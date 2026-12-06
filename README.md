@@ -99,8 +99,9 @@ display modes (auto, color).
   export OTEL_LOGS_EXPORT_INTERVAL=1000      # faster event updates
   claude
   ```
-  With the vars set, the tile reads a dim **no agent configured** until a
-  session starts exporting; without them it shows the snippet above.
+  With the vars set, the tile reads **no telemetry data yet** and waits for
+  the first agent, like a fresh analytics setup; without them it shows the
+  snippet above.
   Any agent that exports OTLP over `http/json` with `session.id` attributes
   (OpenCode, Docent, …) can join the same tile in a later release.
 

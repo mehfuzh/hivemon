@@ -39,7 +39,7 @@ export function AgentsTile({ width, height, sessions, port, error = null, select
   const pos = overflow ? ` · ${selected && cursor >= 0 ? cursor + 1 : `${start + 1}–${start + rows.length}`}/${sessions.length}` : '';
   const title = (summary ? `Agents · ${summary}` : 'Agents') + pos;
 
-  // empty state: "no agent configured" once the shell has the env vars,
+  // empty state: "waiting for data" once the shell has the env vars,
   // otherwise show how to turn telemetry on — never a blank tile
   if (!sessions.length) {
     const configured = process.env.CLAUDE_CODE_ENABLE_TELEMETRY === '1';
@@ -47,9 +47,14 @@ export function AgentsTile({ width, height, sessions, port, error = null, select
     return (
       <Tile title={title} id="agents" num={num} theme={theme} width={width} height={height} selected={selected}>
         {hint.slice(0, Math.max(1, height - 2)).map((line, i) => (
-          <Text key={i} dimColor={i === 0 || configured} color={i === 0 || configured ? undefined : resolveColor(theme, 'muted')} wrap="truncate-end">
-            {line}
-          </Text>
+          configured && !error
+            ? // waiting: the headline stands out, the detail lines stay quiet
+              <Text key={i} bold={i === 0} dimColor={i > 0} wrap="truncate-end">
+                {i === 0 ? <Text color={resolveColor(theme, 'muted')}>⬡ </Text> : null}{line}
+              </Text>
+            : <Text key={i} dimColor={i === 0 || configured} color={i === 0 || configured ? undefined : resolveColor(theme, 'muted')} wrap="truncate-end">
+                {line}
+              </Text>
         ))}
       </Tile>
     );
