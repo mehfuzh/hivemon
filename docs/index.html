@@ -246,24 +246,46 @@
     .sub { color: var(--dim); margin: 0; font-size: 1.06rem; line-height: 1.7; }
 
     /* Screenshot */
-    .shot { margin: 0; position: relative; }
+    .shot {
+      margin: 0 auto; max-width: 1040px; position: relative;
+      display: grid; grid-template-columns: minmax(0, 682px) minmax(0, 1fr); gap: 3rem; align-items: center;
+    }
+    /* Both GIFs stay loaded and stacked; switching crossfades instead of
+       swapping display, so the frame never goes blank. */
     .shot .frame {
-      position: relative; border-radius: 20px; padding: 10px; max-width: 1000px; margin: 0 auto;
-      background: linear-gradient(180deg, rgba(212,184,120,.22), rgba(212,184,120,.04));
-      box-shadow: 0 50px 100px -30px rgba(0,0,0,.7), 0 0 120px -40px rgba(212,184,120,.35);
+      display: grid; border-radius: 12px; overflow: hidden; background: #0b0d10;
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 40px 80px -30px rgba(0,0,0,.75), 0 0 100px -30px rgba(212,184,120,.3);
     }
-    .shot img { width: 100%; height: auto; border-radius: 12px; display: block; }
-    .shot figcaption { color: var(--dim); font-size: .88rem; margin: 1.1rem auto 0; text-align: center; max-width: 620px; }
-    .modes { display: flex; justify-content: center; gap: .35rem; margin: 0 auto 1.1rem; }
+    .shot .frame img { grid-area: 1 / 1; width: 100%; height: auto; display: block; transition: opacity .3s var(--ease); }
+    .shot .frame img[hidden] { display: block; opacity: 0; }
+    .shot-side figcaption { color: var(--dim); font-size: .95rem; line-height: 1.65; margin: 1.2rem 0 0; min-height: 4.95em; }
+    @media (max-width: 960px) { .shot-side figcaption { min-height: 3.3em; } }
+    .shot-side figcaption b { color: var(--text); font-weight: 600; }
+    .shot-side [data-mode][hidden] { display: none; }
+    .modes {
+      display: inline-flex; padding: 4px; gap: 2px; border-radius: 999px;
+      background: var(--panel); border: 1px solid var(--border);
+    }
     .modes button {
-      font: inherit; font-size: .82rem; letter-spacing: .02em; cursor: pointer; padding: .38rem .95rem;
-      color: var(--dim); background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px;
-      transition: color .15s, border-color .15s, background .15s;
+      font: inherit; font-size: .85rem; font-weight: 500; cursor: pointer; padding: .4rem 1.15rem;
+      color: var(--dim); background: none; border: 0; border-radius: 999px;
+      transition: color .15s, background .15s;
     }
-    .modes button:hover { color: var(--honey); border-color: var(--honey); }
-    .modes button[aria-pressed="true"] { color: #1a140d; background: var(--honey); border-color: var(--honey); }
-    .modes code { font-size: .78rem; color: inherit; background: none; padding: 0; opacity: .7; }
-    .shot [data-mode][hidden] { display: none; }
+    .modes button:hover { color: var(--honey-hi); }
+    .modes button[aria-pressed="true"] { color: #1a140d; background: var(--honey); }
+    .tile-list { list-style: none; margin: 1.6rem 0 0; padding: 1.4rem 0 0; border-top: 1px solid var(--border); display: grid; gap: .55rem; font-size: .92rem; }
+    .tile-list li { display: flex; align-items: baseline; gap: .7rem; color: var(--text); }
+    .tile-list span {
+      font-family: var(--mono); font-size: .72rem; color: var(--honey); flex: none;
+      width: 1.7rem; text-align: center; border: 1px solid var(--border-strong); border-radius: 6px; line-height: 1.5;
+    }
+    .tile-list em { font-style: normal; color: var(--dim); font-size: .85rem; }
+    @media (max-width: 960px) {
+      .shot { grid-template-columns: 1fr; gap: 2rem; max-width: 682px; }
+      .tile-list { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 520px) { .tile-list { grid-template-columns: 1fr; } }
 
     /* Cards / bento */
     .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
@@ -477,16 +499,28 @@
       <p class="sub">hivemon live — your agents and all eight tiles, updating in real time.</p>
     </div>
     <figure class="shot reveal">
-      <div class="modes" role="group" aria-label="Display mode">
-        <button type="button" data-show="auto" aria-pressed="true">Auto</button>
-        <button type="button" data-show="color" aria-pressed="false">Color <code>--theme=color</code></button>
-      </div>
       <div class="frame">
-        <img data-mode="auto" src="hivemon.gif" width="1280" height="720" loading="lazy" alt="hivemon running live in a dark terminal: the Agents tile with three claude sessions working, next to GPU, memory, CPU, disk, process and network tiles">
-        <img data-mode="color" hidden src="hivemon-color.gif" width="1280" height="720" loading="lazy" alt="hivemon in color mode: each tile has its own colour, with green, amber and red levels in the CPU, GPU, disk and memory meters and a green Agent activity grid">
+        <img data-mode="auto" src="hivemon.gif" width="682" height="600" alt="hivemon running live in a dark terminal: the Agents tile with claude sessions working, next to CPU, GPU, agent activity, disk, memory, process and network tiles">
+        <img data-mode="color" hidden src="hivemon-color.gif" width="682" height="600" alt="hivemon in color mode: each tile has its own colour, with green, amber and red levels in the CPU, GPU, disk and memory meters and a green Agent activity grid">
       </div>
-      <figcaption data-mode="auto">hivemon live on a dark terminal — claude sessions working in the Agents tile while CPU, GPU, agent activity, disk, processes and network update around them.</figcaption>
-      <figcaption data-mode="color" hidden>Color mode (<code>hivemon -t color</code>, or press <code>t</code>) — every tile gets its own colour, with green / amber / red levels on the meters.</figcaption>
+      <div class="shot-side">
+        <div class="modes" role="group" aria-label="Display mode">
+          <button type="button" data-show="auto" aria-pressed="true">Auto</button>
+          <button type="button" data-show="color" aria-pressed="false">Color</button>
+        </div>
+        <figcaption data-mode="auto"><b>Auto</b> follows your terminal's own colours: one hue, brighter means busier. This is the default.</figcaption>
+        <figcaption data-mode="color" hidden><b>Color</b> gives every tile its own colour, with green / amber / red levels on the meters. Run <code>hivemon -t color</code>, or press <kbd>t</kbd>.</figcaption>
+        <ol class="tile-list">
+          <li><span>1</span>Agents <em>state, model, tokens, cost</em></li>
+          <li><span>2</span>CPU <em>per core</em></li>
+          <li><span>3</span>GPU <em>load over time</em></li>
+          <li><span>4</span>Agent activity <em>last 7 days</em></li>
+          <li><span>5</span>Disk <em>used, read / write</em></li>
+          <li><span>6</span>Processes <em>top by CPU</em></li>
+          <li><span>7</span>Network <em>up / down</em></li>
+          <li><span>8</span>Memory <em>RAM and swap</em></li>
+        </ol>
+      </div>
     </figure>
   </section>
 
