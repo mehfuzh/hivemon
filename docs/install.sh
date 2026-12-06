@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # hivemon installer: fetch a release tarball from GitHub, build, and install `hivemon`.
 #   curl -fsSL https://hivemon.dev/install.sh | bash
-# Override the release with HIVEMON_VERSION=v0.7.0 (ATOP_VERSION/QTOP_VERSION still work).
+# Override the release with HIVEMON_VERSION=v0.8.0 (ATOP_VERSION/QTOP_VERSION still work).
 # Installs Node.js 18+ and npm with your package manager if missing (asks first;
 # HIVEMON_INSTALL_DEPS=yes|no pre-answers).
 # Pre-answer the agent-telemetry prompt with HIVEMON_TELEMETRY=yes|no.
 set -euo pipefail
 
 REPO="mehfuzh/hivemon"
-VERSION="${HIVEMON_VERSION:-${ATOP_VERSION:-${QTOP_VERSION:-v0.7.0}}}"
+VERSION="${HIVEMON_VERSION:-${ATOP_VERSION:-${QTOP_VERSION:-v0.8.0}}}"
 
 die() { echo "hivemon install: $*" >&2; exit 1; }
 

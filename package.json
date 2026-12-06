@@ -1,6 +1,6 @@
 {
   "name": "hivemon",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "hivemon — an agentic process monitor: btop-like tiled system monitor TUI with live AI-agent sessions",
   "type": "module",
   "license": "Apache-2.0",
@@ -39,7 +39,8 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "screenshot": "FORCE_COLOR=3 tsx scripts/screenshot.tsx"
+    "screenshot": "FORCE_COLOR=3 tsx scripts/screenshot.tsx",
+    "social": "tsx scripts/social-card.tsx > docs/social-card.svg"
   },
   "dependencies": {
     "cli-boxes": "^3.0.0",
@@ -48,6 +49,7 @@
     "systeminformation": "^5.27.7"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^22.10.0",
     "@types/react": "^18.3.12",
     "tsx": "^4.19.2",

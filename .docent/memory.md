@@ -2,3 +2,4 @@
 - Repo is github.com/mehfuzh/hivemon (renamed from atop, previously qtop); binary, npm package and brew formula are all named hivemon
 - Env vars are HIVEMON_* with ATOP_* and QTOP_* fallbacks; one binary name on every platform, no aliasing
 - Use the mehfuzh GitHub account for gh auth (gh auth switch -h github.com -u mehfuzh)
+- Pages deploy check: repo uses legacy branch-build Pages, so gh api repos/mehfuzh/hivemon/pages/builds/latest is the correct endpoint (no Actions Pages workflow). Don't use `sleep 45 &&` (gets killed mid-sleep); poll every 5s until .status is "built" and .commit matches git rev-parse HEAD.
