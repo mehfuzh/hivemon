@@ -16,12 +16,12 @@ const H = 630;
 // Page palette — kept in sync with --bg / --panel / --text / --dim /
 // --honey / --border in docs/index.html so the card blends with the
 // site rather than fighting it.
-const BG     = "#1c1712";
-const PANEL  = "#241e16";
-const BORDER = "#4a3f2c";
-const TEXT   = "#e8ddc4";
-const DIM    = "#a2946f";
-const HONEY  = "#d4b878";
+const BG     = "#0a0a0a";
+const PANEL  = "#141414";
+const BORDER = "#3a3a3a";
+const TEXT   = "#ededed";
+const DIM    = "#8c8c8c";
+const HONEY  = "#f5f5f5";
 
 // Hex hive glyphs — must match HIVE_FULL / HIVE_EMPTY in src/lib/graph.ts.
 const FULL  = "\u2B22"; // ⬢
