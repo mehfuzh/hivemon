@@ -7,8 +7,8 @@ hives — plus a live **Agents** tile for every `claude`, `opencode` and
 `docent` session on the box. Built with TypeScript, Ink, and
 systeminformation.
 
-**Website:** [hivemon.dev](https://hivemon.dev) · **Install:** `curl -fsSL https://hivemon.dev/install.sh | bash`
-or `brew install mehfuzh/tap/hivemon`
+**Website:** [hivemon.dev](https://hivemon.dev) · **Install:** `brew install mehfuzh/tap/hivemon`
+or, without Homebrew, `curl -fsSL https://hivemon.dev/install.sh | bash`
 
 hivemon (**hive** + **mon**itor) was previously called atop, and qtop
 before that; it's one tool, one command: `hivemon`, with `hmon` as a
@@ -114,8 +114,29 @@ of the column) and scrolls beyond that; CPU grows until every core has its
 own bar; GPU, Disk, Memory and Network stay compact, and GPU's usage chart
 takes any rows left over.
 
-## Install (macOS / Linux)
-The recommended way. Downloads the release source, builds it, and installs
+## Install with Homebrew (macOS / Linux)
+The recommended way.
+```sh
+brew install mehfuzh/tap/hivemon
+```
+Builds from the tagged release with Homebrew's own Node — nothing else
+needed. Installs `hivemon` (and its short alias `hmon`) on your PATH. Upgrade with `brew upgrade hivemon`,
+remove with `brew uninstall hivemon`, sanity-check with
+`brew test mehfuzh/tap/hivemon`.
+For the optional Claude Code telemetry, run `hivemon setup` once after
+installing: it appends the `export` snippet to your `~/.zshrc`/`~/.bashrc`
+(skipped if the exports are already there). Homebrew can't do this for you:
+it runs formula install hooks in a sandbox with a temporary `HOME`, so a
+formula can't edit your shell rc. The snippet is also in the caveats, on
+`brew info hivemon`. No telemetry, no problem — everything else works with
+zero configuration.
+The formula lives in [`Formula/hivemon.rb`](Formula/hivemon.rb) and is published
+through the [mehfuzh/homebrew-tap](https://github.com/mehfuzh/homebrew-tap)
+tap. The `hivemon` name is unique — it doesn't clash with the distro's
+Advanced TOP (`atop`) or anything else, on any platform.
+
+## Install with the script (no Homebrew)
+For machines without Homebrew. Downloads the release source, builds it, and installs
 the `hivemon` and `hmon` commands with npm. Works on macOS and Linux (Arch,
 Debian/Ubuntu, Fedora, openSUSE, Alpine):
 ```sh
@@ -145,26 +166,6 @@ instead, with no `sudo`, and tells you if `~/.local/bin` isn't on your `PATH`.
 Then run `hivemon` (or `hmon`) from any terminal (at least 80×24). To
 uninstall: `npm uninstall -g hivemon`, or
 `npm uninstall -g --prefix ~/.local hivemon` for a `~/.local` install.
-
-## Install with Homebrew (macOS / Linux)
-```sh
-brew install mehfuzh/tap/hivemon
-```
-Builds from the tagged release with Homebrew's own Node — nothing else
-needed. Installs `hivemon` (and its short alias `hmon`) on your PATH. Upgrade with `brew upgrade hivemon`,
-remove with `brew uninstall hivemon`, sanity-check with
-`brew test mehfuzh/tap/hivemon`.
-For the optional Claude Code telemetry, run `hivemon setup` once after
-installing: it appends the `export` snippet to your `~/.zshrc`/`~/.bashrc`
-(skipped if the exports are already there). Homebrew can't do this for you:
-it runs formula install hooks in a sandbox with a temporary `HOME`, so a
-formula can't edit your shell rc. The snippet is also in the caveats, on
-`brew info hivemon`. No telemetry, no problem — everything else works with
-zero configuration.
-The formula lives in [`Formula/hivemon.rb`](Formula/hivemon.rb) and is published
-through the [mehfuzh/homebrew-tap](https://github.com/mehfuzh/homebrew-tap)
-tap. The `hivemon` name is unique — it doesn't clash with the distro's
-Advanced TOP (`atop`) or anything else, on any platform.
 
 ## Install with npm
 Requires Node.js 18+:
