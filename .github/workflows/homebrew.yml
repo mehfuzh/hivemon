@@ -21,6 +21,10 @@ concurrency:
 jobs:
   homebrew:
     runs-on: macos-latest
+    # A step's `if:` can't see that step's own `env:` (nor `secrets`), so test
+    # for the tap token once here, where every step's `if:` can read it.
+    env:
+      HAS_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -75,7 +79,7 @@ jobs:
       - name: Publish formula to mehfuzh/homebrew-tap
         env:
           TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        if: env.TAP_TOKEN != ''
+        if: env.HAS_TAP_TOKEN == 'true'
         run: |
           git clone "https://x-access-token:${TAP_TOKEN}@github.com/mehfuzh/homebrew-tap.git" tap
           mkdir -p tap/Formula
@@ -94,7 +98,5 @@ jobs:
           fi
 
       - name: Notice when the tap token is missing
-        env:
-          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        if: env.TAP_TOKEN == ''
+        if: env.HAS_TAP_TOKEN != 'true'
         run: echo "::warning::HOMEBREW_TAP_TOKEN not set — formula built and tested, but not pushed to mehfuzh/homebrew-tap. Add the secret and re-run this workflow."
