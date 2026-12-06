@@ -143,7 +143,7 @@ links the `hivemon` command globally:
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mehfuzh/hivemon/main/install.sh | bash
 ```
-Pick a specific release with `HIVEMON_VERSION` (defaults to `v0.2.0`):
+Pick a specific release with `HIVEMON_VERSION` (defaults to `v0.6.0`):
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mehfuzh/hivemon/main/install.sh | HIVEMON_VERSION=v0.2.0 bash
 ```

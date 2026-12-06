@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # hivemon installer: fetch a release tarball from GitHub, build, and link `hivemon`.
 #   curl -fsSL https://raw.githubusercontent.com/mehfuzh/hivemon/main/install.sh | bash
-# Override the release with HIVEMON_VERSION=v0.2.0 (ATOP_VERSION/QTOP_VERSION still work).
+# Override the release with HIVEMON_VERSION=v0.6.0 (ATOP_VERSION/QTOP_VERSION still work).
 # Pre-answer the agent-telemetry prompt with HIVEMON_TELEMETRY=yes|no.
 set -euo pipefail
 
 REPO="mehfuzh/hivemon"
-VERSION="${HIVEMON_VERSION:-${ATOP_VERSION:-${QTOP_VERSION:-v0.2.0}}}"
+VERSION="${HIVEMON_VERSION:-${ATOP_VERSION:-${QTOP_VERSION:-v0.6.0}}}"
 
 die() { echo "hivemon install: $*" >&2; exit 1; }
 
