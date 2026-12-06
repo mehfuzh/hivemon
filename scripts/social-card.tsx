@@ -81,7 +81,7 @@ const svg =
 ${hive}
   <text x="${W / 2}" y="${titleY}" text-anchor="middle" font-family="${MONO}" font-size="68" font-weight="700" fill="${HONEY}" letter-spacing="-1.5">hivemon</text>
   <text x="${W / 2}" y="${tagY}" text-anchor="middle" font-family="${SANS}" font-size="22" fill="${TEXT}">Top-grade observability for coding agents, in your terminal</text>
-  <text x="${W / 2}" y="${urlY}" text-anchor="middle" font-family="${MONO}" font-size="18" fill="${DIM}">github.com/mehfuzh/hivemon</text>
+  <text x="${W / 2}" y="${urlY}" text-anchor="middle" font-family="${MONO}" font-size="18" fill="${DIM}">hivemon.dev</text>
 </svg>
 `;
 

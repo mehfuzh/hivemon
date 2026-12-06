@@ -1,5 +1,4 @@
-docs/social-card.svg + docs/social-card.png (99281 bytes)
-630" width="1200" height="630">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
   <rect width="1200" height="630" fill="#1c1712"/>
   <rect x="40" y="40" width="1120" height="550" rx="14" fill="#241e16" stroke="#4a3f2c" stroke-width="1"/>
   <text x="60" y="86" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" font-weight="700" fill="#d4b878"><tspan>⬢</tspan><tspan dx="6">hivemon</tspan></text>
@@ -11,5 +10,5 @@ docs/social-card.svg + docs/social-card.png (99281 bytes)
 
   <text x="600" y="403" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="68" font-weight="700" fill="#d4b878" letter-spacing="-1.5">hivemon</text>
   <text x="600" y="441" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="22" fill="#e8ddc4">Top-grade observability for coding agents, in your terminal</text>
-  <text x="600" y="558" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" fill="#a2946f">github.com/mehfuzh/hivemon</text>
+  <text x="600" y="558" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" fill="#a2946f">hivemon.dev</text>
 </svg>

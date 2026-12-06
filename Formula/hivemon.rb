@@ -1,6 +1,6 @@
 class Hivemon < Formula
   desc "Agentic process monitor: tiled system monitor TUI with live AI-agent sessions"
-  homepage "https://github.com/mehfuzh/hivemon"
+  homepage "https://hivemon.dev"
   url "https://github.com/mehfuzh/hivemon/archive/refs/tags/v0.6.0.tar.gz"
   sha256 "8a5ff1daecf92a9ef2e01223c344ba63a11f2b23e0be3f780345cf617c2c1200"
   license "Apache-2.0"

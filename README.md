@@ -7,6 +7,9 @@ hives — plus a live **Agents** tile for every `claude`, `opencode` and
 `docent` session on the box. Built with TypeScript, Ink, and
 systeminformation.
 
+**Website:** [hivemon.dev](https://hivemon.dev) · **Install:** `curl -fsSL https://hivemon.dev/install.sh | bash`
+or `brew install mehfuzh/tap/hivemon`
+
 hivemon (**hive** + **mon**itor) was previously called atop, and qtop
 before that; it's one tool, one command: `hivemon`, with `hmon` as a
 short alias. The name is unclaimed on npm, GitHub and Homebrew, so the
@@ -141,18 +144,18 @@ plus `hmon`, a short alias for it.
 Requires Node.js 18+ and npm. Downloads the release source, builds it, and
 links the `hivemon` command globally:
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mehfuzh/hivemon/main/install.sh | bash
+curl -fsSL https://hivemon.dev/install.sh | bash
 ```
 Pick a specific release with `HIVEMON_VERSION` (defaults to `v0.6.0`):
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mehfuzh/hivemon/main/install.sh | HIVEMON_VERSION=v0.2.0 bash
+curl -fsSL https://hivemon.dev/install.sh | HIVEMON_VERSION=v0.2.0 bash
 ```
 The installer also asks whether to enable **agent telemetry** for the Agents
 tile — answering `y` appends the Claude Code OTLP exports to your `~/.zshrc`
 (or `~/.bashrc`), only if they aren't there already. Pre-answer it with
 `HIVEMON_TELEMETRY=yes` (or `no` to skip the prompt):
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mehfuzh/hivemon/main/install.sh | HIVEMON_TELEMETRY=yes bash
+curl -fsSL https://hivemon.dev/install.sh | HIVEMON_TELEMETRY=yes bash
 ```
 Then run `hivemon` (or `hmon`) from any terminal (at least 80×24). To uninstall: `npm unlink -g hivemon`.
 

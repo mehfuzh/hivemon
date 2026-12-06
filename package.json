@@ -8,7 +8,7 @@
     "type": "git",
     "url": "git+https://github.com/mehfuzh/hivemon.git"
   },
-  "homepage": "https://github.com/mehfuzh/hivemon#readme",
+  "homepage": "https://hivemon.dev",
   "bugs": "https://github.com/mehfuzh/hivemon/issues",
   "keywords": [
     "tui",

@@ -74,7 +74,9 @@ Open an issue at https://github.com/mehfuzh/hivemon/issues with:
 ## Releases (maintainers)
 
 Per the README and `install.sh`: bump `version` in `package.json`, update the
-`HIVEMON_VERSION` default in `install.sh`, then tag and publish:
+`HIVEMON_VERSION` default in `install.sh`, copy it to `docs/install.sh` (that
+copy is what `https://hivemon.dev/install.sh` serves; a test fails if they
+differ), then tag and publish:
 
 ```sh
 git tag -a vX.Y.Z -m "…" && git push origin vX.Y.Z
