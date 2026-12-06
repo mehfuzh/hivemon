@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# hivemon installer: fetch a release tarball from GitHub, build, and link `hivemon`.
+# hivemon installer: fetch a release tarball from GitHub, build, and install `hivemon`.
 #   curl -fsSL https://hivemon.dev/install.sh | bash
 # Override the release with HIVEMON_VERSION=v0.6.0 (ATOP_VERSION/QTOP_VERSION still work).
 # Pre-answer the agent-telemetry prompt with HIVEMON_TELEMETRY=yes|no.
@@ -40,8 +40,16 @@ ASCII
 
 banner
 
-command -v node >/dev/null 2>&1 || die "Node.js 18+ is required (https://nodejs.org or: brew install node)"
-command -v npm  >/dev/null 2>&1 || die "npm is required (ships with Node.js)"
+node_hint() {
+  if [ "$(uname -s)" = Darwin ]; then echo "brew install node"
+  elif command -v pacman >/dev/null 2>&1; then echo "sudo pacman -S nodejs npm"
+  elif command -v apt-get >/dev/null 2>&1; then echo "sudo apt-get install nodejs npm"
+  elif command -v dnf >/dev/null 2>&1; then echo "sudo dnf install nodejs npm"
+  else echo "see https://nodejs.org"
+  fi
+}
+command -v node >/dev/null 2>&1 || die "Node.js 18+ is required — install it with: $(node_hint)"
+command -v npm  >/dev/null 2>&1 || die "npm is required — install it with: $(node_hint)"
 command -v curl >/dev/null 2>&1 || die "curl is required"
 command -v tar  >/dev/null 2>&1 || die "tar is required"
 
@@ -66,12 +74,40 @@ echo "Building…"
 npm run build
 chmod +x dist/index.js
 
-echo "Linking hivemon globally…"
-if ! npm link 2>/dev/null; then
-  die "npm link failed (permissions?). Try: sudo bash install.sh, or run 'npm start' inside $src"
+# Pack the build and install the tarball, so the files are copied into npm's
+# global folder. (`npm link` would point at $tmp, which is deleted on exit.)
+echo "Packing…"
+tgz="$src/$(npm pack --silent | tail -n 1)"
+[ -f "$tgz" ] || die "npm pack did not produce a tarball"
+
+# npm's global folder is root-owned when Node comes from the OS (Arch, Debian,
+# Fedora: /usr). Install for this user under ~/.local then, no sudo needed.
+# A folder that doesn't exist yet is writable if its nearest existing parent is.
+can_write() {
+  local d="$1"
+  while [ ! -e "$d" ]; do d="$(dirname "$d")"; done
+  [ -w "$d" ]
+}
+global="$(npm prefix -g)"
+if can_write "$global/lib" && can_write "$global/bin"; then
+  prefix="$global"
+  echo "Installing into ${prefix}…"
+  npm install -g --no-fund --no-audit "$tgz" || die "npm install -g failed"
+else
+  prefix="$HOME/.local"
+  echo "$global isn't writable — installing for this user into ${prefix}…"
+  mkdir -p "$prefix/bin" "$prefix/lib"
+  npm install -g --prefix "$prefix" --no-fund --no-audit "$tgz" || die "npm install -g --prefix $prefix failed"
 fi
 
 echo "✔ Installed hivemon ${VERSION} — run 'hivemon' (or 'hmon') in a terminal at least 80×24."
+case ":$PATH:" in
+  *":$prefix/bin:"*) ;;
+  *)
+    echo "  Note: $prefix/bin is not on your PATH. Add this to your shell rc:"
+    echo "    export PATH=\"$prefix/bin:\$PATH\""
+    ;;
+esac
 
 # --- Agents tile: opt-in Claude Code telemetry -------------------------------
 # hivemon's Agents tile shows live Claude Code sessions when the shell exports
