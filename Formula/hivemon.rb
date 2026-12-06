@@ -1,5 +1,5 @@
 class Hivemon < Formula
-  desc "Hivemon — an agentic process monitor: tiled system monitor TUI with live AI-agent sessions"
+  desc "Agentic process monitor: tiled system monitor TUI with live AI-agent sessions"
   homepage "https://github.com/mehfuzh/hivemon"
   url "https://github.com/mehfuzh/hivemon/archive/refs/tags/v0.5.0.tar.gz"
   sha256 "4f6a827eb6d2c29d1437a04ce12dc2829d5aca3df55398dc99a0ded23a9afc7f"
@@ -31,67 +31,34 @@ class Hivemon < Formula
     # package.json at runtime and the TUI imports its deps from node_modules
     libexec.install Dir["*"]
     chmod 0755, libexec/"dist/index.js"
-      bin.install_symlink libexec/"dist/index.js" => "hivemon"
-      bin.install_symlink libexec/"dist/index.js" => "hmon"
-    end
+    bin.install_symlink libexec/"dist/index.js" => "hivemon"
+    bin.install_symlink libexec/"dist/index.js" => "hmon"
+  end
 
-    # Append the Claude Code OTLP telemetry exports to the user's shell rc so
-    # `claude` reports to hivemon's loopback receiver. Skips when already
-    # configured, or when the user opts out with HIVEMON_SETUP_TELEMETRY=no.
-    def post_install
-      return if %w[no No NO false FALSE 0].include?(ENV["HIVEMON_SETUP_TELEMETRY"])
+  # No post_install: Homebrew runs it with HOME set to a throwaway temp
+  # folder inside a sandbox that denies the real home, so it cannot edit
+  # ~/.zshrc. `hivemon setup` does that from the user's own shell instead.
+  def caveats
+    <<~EOS
+      hivemon discovers running claude/opencode/docent sessions with zero
+      configuration. For richer Claude Code telemetry (cost, commits/PRs),
+      add the OTLP exports to your shell rc once:
 
-      shell = ENV.fetch("SHELL", ENV["shell"].to_s)
-      rc = case shell
-      when %r{/zsh\b} then "#{Dir.home}/.zshrc"
-      when %r{/bash\b} then "#{Dir.home}/.bashrc"
-      else nil
-      end
+        hivemon setup
 
-      block = <<~EXPORTS
+      It appends these lines to ~/.zshrc or ~/.bashrc (skipped if they
+      are already there); open a new shell afterwards:
 
-        # hivemon agents tile — Claude Code OTLP telemetry → hivemon receiver
         export CLAUDE_CODE_ENABLE_TELEMETRY=1
         export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp
         export OTEL_EXPORTER_OTLP_PROTOCOL=http/json
         export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
         export OTEL_METRIC_EXPORT_INTERVAL=10000
-      EXPORTS
 
-      if rc.nil?
-        ohai "Add these exports to the shell you run claude from:#{block}"
-        return
-      end
-      if File.exist?(rc) && File.read(rc).include?("CLAUDE_CODE_ENABLE_TELEMETRY")
-        ohai "Agents tile: telemetry already configured in #{rc}."
-        return
-      end
-
-      File.open(rc, "a") { |f| f.write(block) }
-      ohai "✔ Telemetry exports added to #{rc} — open a new shell, then run claude."
-    rescue SystemCallError => e
-      opoo "Couldn't write your shell rc (#{e.message}); add the exports by hand:"
-      puts block
-    end
-
-    def caveats
-      <<~EOS
-        hivemon discovers running claude/opencode/docent sessions with zero
-        configuration. For richer Claude Code telemetry (cost, commits/PRs),
-        `brew install` appends these exports to your shell rc (~/.zshrc /
-        ~/.bashrc) automatically; skip that with HIVEMON_SETUP_TELEMETRY=no.
-
-          export CLAUDE_CODE_ENABLE_TELEMETRY=1
-          export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp
-          export OTEL_EXPORTER_OTLP_PROTOCOL=http/json
-          export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
-          export OTEL_METRIC_EXPORT_INTERVAL=10000
-
-        hivemon listens on loopback OTLP/JSON (port 4318, override with
-        HIVEMON_OTLP_PORT). The Agents tile shows the same snippet until
-        it is configured.
-      EOS
-    end
+      hivemon listens on loopback OTLP/JSON (port 4318, override with
+      HIVEMON_OTLP_PORT). `hmon` is a short alias for `hivemon`.
+    EOS
+  end
 
   test do
     # hivemon is a full-screen TUI and needs a real ≥80x24 terminal, which

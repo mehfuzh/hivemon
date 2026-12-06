@@ -372,7 +372,7 @@ export function telemetryHint(
 ): string[] {
   if (configured) return ['no agent configured'];
   return [
-    'no agent telemetry yet — in the shell you run claude from:',
+    'no agent telemetry yet — run `hivemon setup`, or in the shell you run claude from:',
     'export CLAUDE_CODE_ENABLE_TELEMETRY=1',
     'export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp',
     'export OTEL_EXPORTER_OTLP_PROTOCOL=http/json',
