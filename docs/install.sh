@@ -2,6 +2,8 @@
 # hivemon installer: fetch a release tarball from GitHub, build, and install `hivemon`.
 #   curl -fsSL https://hivemon.dev/install.sh | bash
 # Override the release with HIVEMON_VERSION=v0.6.0 (ATOP_VERSION/QTOP_VERSION still work).
+# Installs Node.js 18+ and npm with your package manager if missing (asks first;
+# HIVEMON_INSTALL_DEPS=yes|no pre-answers).
 # Pre-answer the agent-telemetry prompt with HIVEMON_TELEMETRY=yes|no.
 set -euo pipefail
 
@@ -9,6 +11,10 @@ REPO="mehfuzh/hivemon"
 VERSION="${HIVEMON_VERSION:-${ATOP_VERSION:-${QTOP_VERSION:-v0.6.0}}}"
 
 die() { echo "hivemon install: $*" >&2; exit 1; }
+
+# Is there a terminal to ask? /dev/tty can exist yet fail to open (no
+# controlling terminal: CI, docker build), so try opening it.
+has_tty() { { : </dev/tty; } 2>/dev/null; }
 
 banner() {
   local y='' c='' d='' r=''
@@ -40,21 +46,69 @@ ASCII
 
 banner
 
-node_hint() {
-  if [ "$(uname -s)" = Darwin ]; then echo "brew install node"
-  elif command -v pacman >/dev/null 2>&1; then echo "sudo pacman -S nodejs npm"
-  elif command -v apt-get >/dev/null 2>&1; then echo "sudo apt-get install nodejs npm"
-  elif command -v dnf >/dev/null 2>&1; then echo "sudo dnf install nodejs npm"
-  else echo "see https://nodejs.org"
+# --- Dependencies: Node.js 18+ and npm -----------------------------------------
+# Installed with the system's package manager when missing. Asks first when a
+# terminal is available; HIVEMON_INSTALL_DEPS=yes|no pre-answers.
+
+# The package-manager command that installs Node.js and npm, or nothing.
+node_install_cmd() {
+  if [ "$(uname -s)" = Darwin ]; then
+    command -v brew >/dev/null 2>&1 && echo "brew install node"
+  elif command -v pacman  >/dev/null 2>&1; then echo "pacman -S --needed --noconfirm nodejs npm"
+  elif command -v apt-get >/dev/null 2>&1; then echo "apt-get install -y nodejs npm"
+  elif command -v dnf     >/dev/null 2>&1; then echo "dnf install -y nodejs npm"
+  elif command -v zypper  >/dev/null 2>&1; then echo "zypper --non-interactive install nodejs npm"
+  elif command -v apk     >/dev/null 2>&1; then echo "apk add nodejs npm"
   fi
 }
-command -v node >/dev/null 2>&1 || die "Node.js 18+ is required — install it with: $(node_hint)"
-command -v npm  >/dev/null 2>&1 || die "npm is required — install it with: $(node_hint)"
+
+# Run a package-manager command, as root (sudo when needed; never for brew).
+as_root() {
+  if [ "$1" = brew ] || [ "$(id -u)" -eq 0 ]; then "$@"
+  elif command -v sudo >/dev/null 2>&1; then sudo "$@"
+  else die "need root to run '$*' (no sudo found) — run it as root, then re-run this installer"
+  fi
+}
+
+install_node() {
+  local cmd; cmd="$(node_install_cmd)"
+  [ -n "$cmd" ] || die "Node.js 18+ and npm are required — install them from https://nodejs.org, then re-run this installer"
+
+  local answer="${HIVEMON_INSTALL_DEPS:-}"
+  if [ -z "$answer" ]; then
+    if has_tty; then
+      printf 'hivemon needs Node.js 18+ and npm. Install them now with: %s? [Y/n] ' "$cmd"
+      read -r answer </dev/tty || answer=n
+      answer="${answer:-y}"
+    else
+      answer=y   # piped with no terminal to ask: go ahead, as the user ran the installer
+    fi
+  fi
+  case "$answer" in
+    y|Y|yes|YES|Yes) ;;
+    *) die "Node.js 18+ and npm are required — install them with: $cmd" ;;
+  esac
+
+  echo "Installing Node.js and npm: $cmd"
+  case "$cmd" in
+    apt-get*) as_root apt-get update -qq ;;
+    pacman*)  as_root pacman -Sy --noconfirm >/dev/null ;;
+  esac
+  # shellcheck disable=SC2086
+  as_root $cmd || die "installing Node.js failed: $cmd"
+  hash -r
+}
+
+if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+  install_node
+  command -v node >/dev/null 2>&1 || die "node is still not on PATH after installing it — open a new shell and re-run"
+  command -v npm  >/dev/null 2>&1 || die "npm is still not on PATH after installing it — open a new shell and re-run"
+fi
 command -v curl >/dev/null 2>&1 || die "curl is required"
 command -v tar  >/dev/null 2>&1 || die "tar is required"
 
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-[ "$NODE_MAJOR" -ge 18 ] || die "Node.js 18+ required (found $(node --version))"
+[ "$NODE_MAJOR" -ge 18 ] || die "Node.js 18+ required, found $(node --version) — your distro's Node is too old; install a current one from https://nodejs.org (or with nvm), then re-run"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -144,7 +198,7 @@ setup_telemetry() {
     echo "hivemon's Agents tile shows live Claude Code sessions (status, tokens, cost)."
     echo "Enable Claude Code telemetry? Adds OTLP exports to your shell rc so"
     echo "'claude' reports to hivemon's local receiver (127.0.0.1:4318, loopback only)."
-    if [ -r /dev/tty ]; then
+    if has_tty; then
       printf 'Enable agent telemetry? [y/N] '
       read -r answer </dev/tty || answer=''
     else

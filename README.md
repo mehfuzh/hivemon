@@ -112,6 +112,38 @@ of the column) and scrolls beyond that; CPU grows until every core has its
 own bar; GPU, Disk, Memory and Network stay compact, and GPU's usage chart
 takes any rows left over.
 
+## Install (macOS / Linux)
+The recommended way. Downloads the release source, builds it, and installs
+the `hivemon` and `hmon` commands with npm. Works on macOS and Linux (Arch,
+Debian/Ubuntu, Fedora, openSUSE, Alpine):
+```sh
+curl -fsSL https://hivemon.dev/install.sh | bash
+```
+If Node.js 18+ or npm is missing, it installs them with your package manager
+(`pacman`, `apt-get`, `dnf`, `zypper`, `apk`, or Homebrew on macOS), using
+`sudo` when you aren't root. It asks first when it can; pre-answer with
+`HIVEMON_INSTALL_DEPS=yes` (or `no` to only print the command).
+
+Pick a specific release with `HIVEMON_VERSION` (defaults to `v0.6.0`):
+```sh
+curl -fsSL https://hivemon.dev/install.sh | HIVEMON_VERSION=v0.2.0 bash
+```
+The installer also asks whether to enable **agent telemetry** for the Agents
+tile — answering `y` appends the Claude Code OTLP exports to your `~/.zshrc`
+(or `~/.bashrc`), only if they aren't there already. Pre-answer it with
+`HIVEMON_TELEMETRY=yes` (or `no` to skip the prompt):
+```sh
+curl -fsSL https://hivemon.dev/install.sh | HIVEMON_TELEMETRY=yes bash
+```
+It installs into npm's global folder when you can write to it (Homebrew or
+nvm Node). When Node comes from your distro (Arch, Debian, Fedora), that
+folder is root-owned `/usr`, so it installs for your user into `~/.local`
+instead, with no `sudo`, and tells you if `~/.local/bin` isn't on your `PATH`.
+
+Then run `hivemon` (or `hmon`) from any terminal (at least 80×24). To
+uninstall: `npm uninstall -g hivemon`, or
+`npm uninstall -g --prefix ~/.local hivemon` for a `~/.local` install.
+
 ## Install with Homebrew (macOS / Linux)
 ```sh
 brew install mehfuzh/tap/hivemon
@@ -139,33 +171,6 @@ npm install -g hivemon
 ```
 Installs the `hivemon` command — the package and the binary share the name —
 plus `hmon`, a short alias for it.
-
-## Install with curl (from the GitHub release)
-Requires Node.js 18+ and npm. Downloads the release source, builds it, and
-installs the `hivemon` and `hmon` commands with npm. Works on macOS and Linux,
-including Arch (`sudo pacman -S nodejs npm` first):
-```sh
-curl -fsSL https://hivemon.dev/install.sh | bash
-```
-Pick a specific release with `HIVEMON_VERSION` (defaults to `v0.6.0`):
-```sh
-curl -fsSL https://hivemon.dev/install.sh | HIVEMON_VERSION=v0.2.0 bash
-```
-The installer also asks whether to enable **agent telemetry** for the Agents
-tile — answering `y` appends the Claude Code OTLP exports to your `~/.zshrc`
-(or `~/.bashrc`), only if they aren't there already. Pre-answer it with
-`HIVEMON_TELEMETRY=yes` (or `no` to skip the prompt):
-```sh
-curl -fsSL https://hivemon.dev/install.sh | HIVEMON_TELEMETRY=yes bash
-```
-It installs into npm's global folder when you can write to it (Homebrew or
-nvm Node). When Node comes from your distro (Arch, Debian, Fedora), that
-folder is root-owned `/usr`, so it installs for your user into `~/.local`
-instead, with no `sudo`, and tells you if `~/.local/bin` isn't on your `PATH`.
-
-Then run `hivemon` (or `hmon`) from any terminal (at least 80×24). To
-uninstall: `npm uninstall -g hivemon`, or
-`npm uninstall -g --prefix ~/.local hivemon` for a `~/.local` install.
 
 ## Run from source
 ```sh
