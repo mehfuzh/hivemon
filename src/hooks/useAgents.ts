@@ -77,8 +77,13 @@ export function useAgents(paused = false): AgentsData {
           name: p.name, command: p.command, params: p.params,
           exportsTelemetry: false,
         }));
+        // only telemetry that reaches our receiver gets its own row; with the
+        // receiver down, every agent keeps its discovered pid row
+        const receiverPort = server?.port;
         await Promise.all(procs.map(async (p) => {
-          if (procKind(p)) p.exportsTelemetry = await agentExportsTelemetry(p.pid);
+          if (procKind(p) && receiverPort != null) {
+            p.exportsTelemetry = await agentExportsTelemetry(p.pid, receiverPort);
+          }
         }));
         if (stopped || pausedRef.current) return;
         discoverAgents(store.current, procs);
