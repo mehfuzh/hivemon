@@ -253,3 +253,44 @@ test('telemetryHint: configured shell waits for data, otherwise the env snippet'
   assert.ok(hint.some((l) => l.includes('CLAUDE_CODE_ENABLE_TELEMETRY=1')));
   assert.ok(hint.some((l) => l.includes('http://127.0.0.1:4444')));
 });
+
+test('docent.* metrics and events are counted like claude_code.* ones', () => {
+  const sessions = new Map<string, AgentSession>();
+  const res = { attributes: [{ key: 'service.name', value: { stringValue: 'docent' } }] };
+  const attrs = [{ key: 'session.id', value: { stringValue: 'd1' } }];
+  applyMetrics(sessions, parseMetrics({
+    resourceMetrics: [{
+      resource: res,
+      scopeMetrics: [{
+        metrics: [
+          { name: 'docent.token.usage', sum: { aggregationTemporality: 1, dataPoints: [{ asInt: '120', attributes: attrs }] } },
+          { name: 'docent.cost.usage', sum: { aggregationTemporality: 1, dataPoints: [{ asDouble: 0.5, attributes: attrs }] } },
+        ],
+      }],
+    }],
+  }), new Map(), 1000);
+  const s = sessions.get('d1')!;
+  assert.equal(s.kind, 'docent');
+  assert.equal(s.tokens, 120);
+  assert.equal(s.cost, 0.5);
+
+  const ev = (name: string, t: number) => parseLogs({
+    resourceLogs: [{
+      resource: res,
+      scopeLogs: [{ logRecords: [{ timeUnixNano: String(t * 1e6), attributes: [{ key: 'event.name', value: { stringValue: name } }, ...attrs] }] }],
+    }],
+  });
+  applyEvents(sessions, ev('docent.api_error', 2000));
+  assert.equal(s.state, 'blocked');
+  assert.equal(s.lastEvent, 'api_error');
+  // a bare event name from a docent service gets the docent prefix
+  applyEvents(sessions, ev('user_prompt', 3000));
+  assert.equal(s.state, 'working');
+  assert.equal(s.lastEvent, 'user_prompt');
+});
+
+test('names from other agents are still ignored', () => {
+  const sessions = new Map<string, AgentSession>();
+  applyEvents(sessions, [{ name: 'other_tool.user_prompt', timeMs: 1, attrs: { 'session.id': 'x' } }]);
+  assert.equal(sessions.size, 0);
+});

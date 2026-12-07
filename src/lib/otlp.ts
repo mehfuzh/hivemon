@@ -130,7 +130,10 @@ export function parseLogs(body: unknown, nowMs = Date.now()): EventRecord[] {
           const attrName = attrs['event.name'] ?? '';
           const bodyName = r?.body?.stringValue ?? '';
           let name = bodyName && (!attrName || bodyName.endsWith(`.${attrName}`)) ? bodyName : attrName;
-          if (name && !name.includes('.') && BARE_EVENTS.has(name)) name = `claude_code.${name}`;
+          if (name && !name.includes('.') && BARE_EVENTS.has(name)) {
+            const prefix = (attrs['service.name'] ?? '').includes('docent') ? 'docent' : 'claude_code';
+            name = `${prefix}.${name}`;
+          }
         if (!name) continue;
         const ns = r?.timeUnixNano ? Number(r.timeUnixNano) : NaN;
         out.push({

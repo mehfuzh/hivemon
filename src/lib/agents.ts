@@ -50,6 +50,17 @@ export const PRUNE_AFTER_MS = 60 * 60_000;
 const sessionId = (attrs: Record<string, string>): string =>
   attrs['session.id'] || attrs['ccr.session.id'] || 'unknown';
 
+/** Metric/event name prefixes hivemon understands; Docent mirrors Claude
+ *  Code's names under its own prefix (`docent.token.usage`, …). */
+const PREFIXES = ['claude_code.', 'docent.'] as const;
+
+/** The name without its agent prefix (`token.usage`), or null when the name
+ *  isn't one of ours. */
+export function telemetryName(name: string): string | null {
+  const prefix = PREFIXES.find((p) => name.startsWith(p));
+  return prefix ? name.slice(prefix.length) : null;
+}
+
 const kindOf = (attrs: Record<string, string>): AgentKind => {
   const svc = attrs['service.name'] ?? '';
   if (svc.includes('opencode')) return 'opencode';
@@ -66,7 +77,8 @@ export function applyMetrics(
   nowMs = Date.now()
 ): void {
   for (const p of points) {
-    if (!p.name.startsWith('claude_code.')) continue;
+    const name = telemetryName(p.name);
+    if (name == null) continue;
     const id = sessionId(p.attrs);
     const s = ensure(sessions, id, p.attrs, nowMs);
     let delta = p.value;
@@ -76,17 +88,17 @@ export function applyMetrics(
       delta = Math.max(0, p.value - prev);
       cumulativeSeen.set(key, p.value);
     }
-    switch (p.name) {
-      case 'claude_code.cost.usage':
+    switch (name) {
+      case 'cost.usage':
         s.cost += delta;
         break;
-      case 'claude_code.token.usage':
+      case 'token.usage':
         s.tokens += delta;
         break;
-      case 'claude_code.commit.count':
+      case 'commit.count':
         s.commits += delta;
         break;
-      case 'claude_code.pull_request.count':
+      case 'pull_request.count':
         s.prs += delta;
         break;
     }
@@ -99,23 +111,24 @@ export function applyMetrics(
 /** Fold events into state transitions (working / blocked) and identity. */
 export function applyEvents(sessions: Map<string, AgentSession>, events: EventRecord[]): void {
   for (const e of events) {
-    if (!e.name.startsWith('claude_code.')) continue;
+    const name = telemetryName(e.name);
+    if (name == null) continue;
     const id = sessionId(e.attrs);
     const s = ensure(sessions, id, e.attrs, e.timeMs);
     s.lastActivityAt = Math.max(s.lastActivityAt, e.timeMs);
-    s.lastEvent = e.name.slice('claude_code.'.length);
+    s.lastEvent = name;
     if (e.attrs['model']) s.model = e.attrs['model'];
-    switch (e.name) {
-      case 'claude_code.user_prompt':
-      case 'claude_code.api_request':
-      case 'claude_code.tool_result':
+    switch (name) {
+      case 'user_prompt':
+      case 'api_request':
+      case 'tool_result':
         s.state = 'working';
         break;
-      case 'claude_code.api_error':
+      case 'api_error':
         // an errored turn is waiting on the user to retry
         s.state = 'blocked';
         break;
-      case 'claude_code.tool_decision':
+      case 'tool_decision':
         if (e.attrs['decision'] === 'reject' || e.attrs['source'] === 'user_reject') s.state = 'blocked';
         break;
     }
