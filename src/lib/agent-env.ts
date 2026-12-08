@@ -21,13 +21,16 @@ const OTEL_VARS = [
 
 export type TelemetryEnv = Partial<Record<(typeof OTEL_VARS)[number], string>>;
 
-/** The switch each agent kind checks before exporting anything. Docent
- *  follows Claude Code's convention under its own name; opencode has no switch
- *  of its own, so it keeps the Claude Code one. */
-const ENABLE_VAR: Record<AgentKind, 'CLAUDE_CODE_ENABLE_TELEMETRY' | 'DOCENT_ENABLE_TELEMETRY'> = {
+/** The switch each agent kind checks before exporting anything, or null when
+ *  its telemetry never stands in for its pid row. Docent follows Claude Code's
+ *  convention under its own name. opencode has no switch: it exports its own
+ *  internal logs and traces whenever OTEL_EXPORTER_OTLP_ENDPOINT is set, with
+ *  no metrics and none of the event names hivemon reads, so no telemetry row
+ *  ever replaces its pid row. */
+const ENABLE_VAR: Record<AgentKind, 'CLAUDE_CODE_ENABLE_TELEMETRY' | 'DOCENT_ENABLE_TELEMETRY' | null> = {
   claude: 'CLAUDE_CODE_ENABLE_TELEMETRY',
   docent: 'DOCENT_ENABLE_TELEMETRY',
-  opencode: 'CLAUDE_CODE_ENABLE_TELEMETRY',
+  opencode: null,
 };
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0']);
@@ -58,7 +61,8 @@ function signalReaches(env: TelemetryEnv, signal: 'METRICS' | 'LOGS', port: numb
  *  alone it is not enough: without an exporter pointed at hivemon no telemetry
  *  row ever appears, and hiding the pid row would drop the session. */
 export function telemetryReachesHivemon(env: TelemetryEnv, port: number, kind: AgentKind): boolean {
-  if (env[ENABLE_VAR[kind]] !== '1') return false;
+  const enable = ENABLE_VAR[kind];
+  if (!enable || env[enable] !== '1') return false;
   return signalReaches(env, 'METRICS', port) || signalReaches(env, 'LOGS', port);
 }
 

@@ -68,3 +68,13 @@ test('docent is gated on DOCENT_ENABLE_TELEMETRY, claude on its own switch', () 
     'OTEL_EXPORTER_OTLP_PROTOCOL=http/json OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\n';
   assert.equal(telemetryReachesHivemon(parseTelemetryEnv(ps), 4318, 'docent'), true);
 });
+
+test('opencode never counts as exporting, even under the full setup block', () => {
+  // the bug: an opencode started from a shell with hivemon's setup block
+  // passed the claude check, lost its pid row and vanished from the tile —
+  // its own OTLP export (logs and traces, no switch) never yields a row
+  const setup = { ...FULL, DOCENT_ENABLE_TELEMETRY: '1' };
+  assert.equal(telemetryReachesHivemon(setup, 4318, 'opencode'), false);
+  assert.equal(telemetryReachesHivemon(setup, 4318, 'claude'), true);
+  assert.equal(telemetryReachesHivemon(setup, 4318, 'docent'), true);
+});
