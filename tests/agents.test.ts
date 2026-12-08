@@ -4,7 +4,7 @@ import { parseLogs, parseMetrics } from '../src/lib/otlp.js';
 import {
   DONE_AFTER_MS, IDLE_AFTER_MS, PRUNE_AFTER_MS,
   KIND_SLOT,
-  agentsRollup, applyEvents, applyMetrics, fmtCost, fmtTokens, sessionHive, shortModel, sortSessions, telemetryHint, tickStates,
+  agentsRollup, applyEvents, applyMetrics, fmtCost, fmtTokens, sessionHive, shortId, shortModel, sortSessions, telemetryHint, tickStates,
   type AgentSession,
 } from '../src/lib/agents.js';
 import { COLOR_THEME, LIGHT_COLOR_THEME, MONO_THEME, slotColor } from '../src/lib/theme.js';
@@ -293,4 +293,23 @@ test('names from other agents are still ignored', () => {
   const sessions = new Map<string, AgentSession>();
   applyEvents(sessions, [{ name: 'other_tool.user_prompt', timeMs: 1, attrs: { 'session.id': 'x' } }]);
   assert.equal(sessions.size, 0);
+});
+
+test('shortId keeps the part of the id that tells sessions apart', () => {
+  // claude: a UUID, random from its first character
+  assert.equal(shortId('3f2a9c1e-77b0-4d2e-9a61-0c5e8d4b2f10'), '3f2a9c1e');
+  // docent: `cli-<nanos>-<pid>` — every id starts `cli-1796` for days, so two
+  // docents read the same; show the pid tail instead
+  assert.equal(shortId('cli-1796421837523119000-34134'), '…34134');
+  assert.notEqual(shortId('cli-1796421837523119000-34134'), shortId('cli-1796422001020304000-51277'));
+  // pid rows keep the whole pid (was `pid:4424` for pid 44243)
+  assert.equal(shortId('pid:44243'), 'p:44243');
+  assert.equal(shortId('pid:123'), 'p:123');
+  assert.equal(shortId('pid:4194304'), '4194304');
+  // short ids and the `unknown` fallback pass through; all fit the column
+  assert.equal(shortId('unknown'), 'unknown');
+  assert.equal(shortId('some-opaque-session-identifier'), '…ntifier');
+  for (const id of ['cli-1796421837523119000-34134', 'pid:4194304', 'pid:44243', 'x'.repeat(40)]) {
+    assert.ok(shortId(id).length <= 8, id);
+  }
 });

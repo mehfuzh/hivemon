@@ -330,8 +330,20 @@ export function fmtCost(usd: number): string {
   return `$${usd.toFixed(2)}`;
 }
 
-/** Short session id for the row (first 8 chars). */
-export const shortId = (id: string): string => id.slice(0, 8);
+/** A session id cut to the 8-wide SESSION column, keeping the part that tells
+ *  sessions apart: a UUID's random head (claude), a pid row's whole pid, or
+ *  the tail of an id whose head is shared. Docent's `cli-<nanos>-<pid>` ids
+ *  all start `cli-1796…` for days at a time, so their pid tail is shown. */
+export function shortId(id: string): string {
+  if (id.startsWith('pid:')) {
+    const pid = id.slice(4);
+    return pid.length <= 6 ? `p:${pid}` : pid.slice(-8);
+  }
+  if (id.length <= 8) return id;
+  if (/^[0-9a-f]{8}/i.test(id)) return id.slice(0, 8);
+  const tail = id.slice(id.lastIndexOf('-') + 1);
+  return '…' + tail.slice(-7);
+}
 
 /** Compact model name for the row: strip provider prefix, the claude- brand
  *  and snapshot dates, compact versions. claude-sonnet-4-5-20250929 →
