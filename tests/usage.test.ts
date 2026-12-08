@@ -134,3 +134,16 @@ test('axisLine places labels at their columns and skips collisions', () => {
   assert.equal(fmtDuration(0), '—');
   assert.equal(fmtDuration(3 * 3600 + 12 * 60), '3h 12m');
 });
+
+test('queryUsage: usage from an agent that reports no cost is unpriced, not $0', () => {
+  const d = db();
+  const r = new UsageRecorder(d, NOW);
+  r.observeSessions([
+    session({ id: 'c', kind: 'claude', model: 'claude-opus-4-5', usage: { key: 'claude:c', buckets: [{ bucket: NOW - HOUR_MS, model: 'claude-opus-4-5', tokens: 90, cost: 0.2 }] } }),
+    session({ id: 'd', kind: 'docent', model: 'qwen3.5-4b', usage: { key: 'docent:d', buckets: [{ bucket: NOW - HOUR_MS, model: 'qwen3.5-4b', tokens: 50, cost: 0 }] } }),
+  ]);
+  r.flush(NOW);
+  const rep = queryUsage(d, '7d', NOW);
+  assert.deepEqual(rep.byKind.map((k) => [k.name, k.priced]), [['claude', true], ['docent', false]]);
+  assert.deepEqual(rep.byModel.map((m) => [m.name, m.priced]), [['claude-opus-4-5', true], ['qwen3.5-4b', false]]);
+});

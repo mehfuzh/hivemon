@@ -253,7 +253,8 @@ usage over days, not just this second. Press `u` for the Usage view:
   or 30 days (daily); switch with `1` `2` `3` or `←` `→`
 - **By agent** — tokens, time spent working and session count per tool
 - **By model** — tokens and sessions per model (cost columns appear when
-  agents report cost)
+  agents report cost; rows from agents that report none, such as docent,
+  show `—`)
 - **Machine** — average CPU and memory load over the same buckets, plus
   token totals for today, 7 days, 30 days and all time
 

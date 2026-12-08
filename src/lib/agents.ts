@@ -325,6 +325,10 @@ export function fmtTokens(n: number): string {
   return String(Math.round(n));
 }
 
+/** Agent kinds that report a cost. Docent keeps pricing inside its framework
+ *  and opencode sends none, so their usage has no cost to show. */
+export const PRICED_KINDS: readonly AgentKind[] = ['claude'];
+
 export function fmtCost(usd: number): string {
   if (!Number.isFinite(usd) || usd < 0) usd = 0;
   return `$${usd.toFixed(2)}`;
