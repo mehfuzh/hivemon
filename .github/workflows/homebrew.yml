@@ -1,6 +1,7 @@
 name: Homebrew release
 
-# Cut a release by pushing a tag: git tag -a vX.Y.Z -m … && git push origin vX.Y.Z
+# Cut a release with the "Cut release" workflow (release.yml), or by pushing a
+# tag: git tag -a vX.Y.Z -m … && git push origin vX.Y.Z
 # This workflow bumps Formula/hivemon.rb to the tag, builds and tests it with
 # Homebrew (all runtime deps bundled), commits the formula back to main,
 # creates the GitHub release, and publishes the formula to mehfuzh/homebrew-tap.
@@ -10,6 +11,12 @@ name: Homebrew release
 on:
   push:
     tags: ['v*']
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Tag to release (vX.Y.Z); used when called from release.yml'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -25,6 +32,8 @@ jobs:
     # for the tap token once here, where every step's `if:` can read it.
     env:
       HAS_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+      # workflow_call passes the tag explicitly; on a tag push it's the ref name
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,14 +43,13 @@ jobs:
       - name: Check tag matches package.json version
         run: |
           PKG_VERSION="$(node -p "require('./package.json').version")"
-          if [ "v${PKG_VERSION}" != "${GITHUB_REF_NAME}" ]; then
-            echo "tag ${GITHUB_REF_NAME} does not match package.json version v${PKG_VERSION}" >&2
+          if [ "v${PKG_VERSION}" != "${TAG}" ]; then
+            echo "tag ${TAG} does not match package.json version v${PKG_VERSION}" >&2
             exit 1
           fi
 
       - name: Bump formula to the tag tarball
         run: |
-          TAG="${GITHUB_REF_NAME}"
           URL="https://codeload.github.com/${GITHUB_REPOSITORY}/tar.gz/refs/tags/${TAG}"
           SHA="$(curl -fsSL --retry 3 "$URL" | shasum -a 256 | cut -d' ' -f1)"
           echo "tarball sha256: ${SHA}"
@@ -65,7 +73,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "formula already up to date"
           else
-            git commit -m "build(brew): bump formula to ${GITHUB_REF_NAME} (CI)"
+            git commit -m "build(brew): bump formula to ${TAG} (CI)"
             git push origin main
           fi
 
@@ -73,8 +81,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" --generate-notes --title "${GITHUB_REF_NAME}" \
-            || gh release view "${GITHUB_REF_NAME}" >/dev/null
+          gh release create "${TAG}" --generate-notes --title "${TAG}" \
+            || gh release view "${TAG}" >/dev/null
 
       - name: Publish formula to mehfuzh/homebrew-tap
         env:
@@ -93,7 +101,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "tap already up to date"
           else
-            git commit -m "hivemon ${GITHUB_REF_NAME}"
+            git commit -m "hivemon ${TAG}"
             git push
           fi
 

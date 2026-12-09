@@ -73,15 +73,25 @@ Open an issue at https://github.com/mehfuzh/hivemon/issues with:
 
 ## Releases (maintainers)
 
-Per the README and `install.sh`: bump `version` in `package.json`, update the
-`HIVEMON_VERSION` default in `install.sh`, copy it to `docs/install.sh` (that
-copy is what `https://hivemon.dev/install.sh` serves; a test fails if they
-differ), then tag and publish:
+Run the **Cut release** workflow — from the Actions tab, or:
+
+```sh
+gh workflow run release.yml -f version=X.Y.Z
+```
+
+It bumps `version` in `package.json` and `package-lock.json`, the
+`HIVEMON_VERSION` default in `install.sh`, copies it to `docs/install.sh`
+(that copy is what `https://hivemon.dev/install.sh` serves; a test fails if
+they differ), updates the website's `softwareVersion` and the README
+default, runs typecheck + tests, commits, tags `vX.Y.Z` and pushes — then
+runs the Homebrew release workflow, which bumps `Formula/hivemon.rb`,
+builds and tests it with Homebrew, creates the GitHub release and publishes
+the formula to `mehfuzh/homebrew-tap`.
+
+Manual fallback: keep the tag, `package.json` version and `install.sh`
+default in sync (the curl installer downloads the tagged tarball), then
+push a tag — that triggers the Homebrew release workflow directly:
 
 ```sh
 git tag -a vX.Y.Z -m "…" && git push origin vX.Y.Z
-gh release create vX.Y.Z
 ```
-
-The curl installer downloads the tagged tarball, so the tag, `package.json`
-version, and `install.sh` default must stay in sync.

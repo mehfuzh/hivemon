@@ -1,0 +1,87 @@
+name: Cut release
+
+# Cut a release from the Actions tab, or:
+#   gh workflow run release.yml -f version=X.Y.Z
+# Bumps package.json + package-lock.json, the HIVEMON_VERSION default in
+# install.sh, its docs/install.sh copy (served at hivemon.dev), the website's
+# softwareVersion and the README default; runs typecheck + tests; commits,
+# tags vX.Y.Z and pushes; then runs the Homebrew release workflow.
+# The push uses GITHUB_TOKEN, which does not trigger on:push workflows, so
+# homebrew.yml is invoked directly via workflow_call rather than by the tag.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, X.Y.Z (no leading v)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cut-release
+  cancel-in-progress: false
+
+jobs:
+  cut:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: v${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Validate version
+        run: |
+          V="${{ inputs.version }}"
+          if ! printf '%s' "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "version must be X.Y.Z, got: $V" >&2
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v${V}" >/dev/null; then
+            echo "tag v${V} already exists" >&2
+            exit 1
+          fi
+
+      - run: npm ci --no-fund --no-audit
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Bump version everywhere
+        run: |
+          V="${{ inputs.version }}"
+          # package.json + package-lock.json
+          npm version "$V" --no-git-tag-version
+          # installer default (only semver strings in install.sh are the version)
+          sed -i -E "s/v[0-9]+\.[0-9]+\.[0-9]+/v${V}/g" install.sh
+          cp install.sh docs/install.sh
+          # website structured data + README default
+          sed -i -E "s/\"softwareVersion\": \"[0-9]+\.[0-9]+\.[0-9]+\"/\"softwareVersion\": \"${V}\"/" docs/index.html
+          sed -i -E "s/(defaults to .)v[0-9]+\.[0-9]+\.[0-9]+/\1v${V}/" README.md
+          git diff --stat
+
+      - name: Commit, tag and push
+        run: |
+          V="${{ inputs.version }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json install.sh docs/install.sh docs/index.html README.md
+          git commit -m "Release v${V}"
+          git tag -a "v${V}" -m "hivemon v${V}"
+          git push origin main
+          git push origin "v${V}"
+
+  homebrew:
+    needs: cut
+    uses: ./.github/workflows/homebrew.yml
+    with:
+      tag: ${{ needs.cut.outputs.tag }}
+    secrets: inherit
