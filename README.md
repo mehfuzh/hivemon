@@ -83,6 +83,10 @@ display modes (auto, color).
   (`GET /session/status`, port from its `--port` flag or 4096; override with
   `HIVEMON_OPENCODE_PORT`) so they show ⬢ working / ! blocked in real time —
   no telemetry needed. Auth-gated servers fall back to idle-only rows.
+  opencode has no telemetry switch: it sends its own logs and traces to
+  whatever `OTEL_EXPORTER_OTLP_ENDPOINT` is set, including hivemon's receiver
+  from the snippet below. Nothing in them is shown, and its row always comes
+  from the process scan and status poll.
   claude rows likewise read Claude Code's own session transcripts
   (`~/.claude/projects/…/*.jsonl`, matched by the process's working
   directory), so state, tokens and model fill in without any telemetry
@@ -92,6 +96,7 @@ display modes (auto, color).
   `~/.zshrc` (or export it in the shell you run `claude` from):
   ```sh
   export CLAUDE_CODE_ENABLE_TELEMETRY=1
+  export DOCENT_ENABLE_TELEMETRY=1
   export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp
   export OTEL_EXPORTER_OTLP_PROTOCOL=http/json
   export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
@@ -102,8 +107,8 @@ display modes (auto, color).
   With the vars set, the tile reads **no telemetry data yet** and waits for
   the first agent, like a fresh analytics setup; without them it shows the
   snippet above.
-  Any agent that exports OTLP over `http/json` with `session.id` attributes
-  (OpenCode, Docent, …) can join the same tile in a later release.
+  Other agents that export OTLP over `http/json` with `session.id`
+  attributes can join the same tile in a later release.
 
 Tiles are movable: `Tab` selects a tile (white border, ◆ marker) and the arrow
 keys swap it with the neighbouring tile in that direction. The slot sizes stay
@@ -248,7 +253,8 @@ usage over days, not just this second. Press `u` for the Usage view:
   or 30 days (daily); switch with `1` `2` `3` or `←` `→`
 - **By agent** — tokens, time spent working and session count per tool
 - **By model** — tokens and sessions per model (cost columns appear when
-  agents report cost)
+  agents report cost; rows from agents that report none, such as docent,
+  show `—`)
 - **Machine** — average CPU and memory load over the same buckets, plus
   token totals for today, 7 days, 30 days and all time
 

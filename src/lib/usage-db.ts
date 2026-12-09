@@ -12,7 +12,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { AgentKind, AgentSession } from './agents.js';
+import { PRICED_KINDS, type AgentKind, type AgentSession } from './agents.js';
 import { MINUTE_MS } from './claude.js';
 
 /** The slice of node:sqlite's DatabaseSync we use (keeps types portable). */
@@ -231,6 +231,9 @@ export interface BreakdownRow {
   name: string;
   tokens: number;
   cost: number;
+  /** some of the row's usage came from an agent that reports cost; otherwise
+   *  its cost is unknown, not zero */
+  priced: boolean;
   sessions: number;
   /** working time, seconds (by-agent rows only) */
   workingS?: number;
@@ -325,12 +328,14 @@ export function queryUsage(db: SqlDb, range: UsageRange, nowMs = Date.now()): Us
 
   const breakdown = (col: 'kind' | 'model'): BreakdownRow[] =>
     (db.prepare(
-      `SELECT ${col} AS name, SUM(tokens) AS tokens, SUM(cost) AS cost, COUNT(DISTINCT source) AS sessions
+      `SELECT ${col} AS name, SUM(tokens) AS tokens, SUM(cost) AS cost, COUNT(DISTINCT source) AS sessions,
+              MAX(kind IN (${PRICED_KINDS.map(() => '?').join(', ')})) AS priced
          FROM agent_usage WHERE bucket >= ? GROUP BY ${col} ORDER BY tokens DESC`
-    ).all(from) as Array<Record<string, unknown>>).map((r) => ({
+    ).all(...PRICED_KINDS, from) as Array<Record<string, unknown>>).map((r) => ({
       name: String(r.name || '—'),
       tokens: Number(r.tokens),
       cost: Number(r.cost),
+      priced: Number(r.priced) === 1,
       sessions: Number(r.sessions),
     }));
   const byKind = breakdown('kind');
@@ -340,7 +345,7 @@ export function queryUsage(db: SqlDb, range: UsageRange, nowMs = Date.now()): Us
   for (const w of working) {
     const row = byKind.find((r) => r.name === w.kind);
     if (row) row.workingS = Number(w.s);
-    else if (Number(w.s) > 0) byKind.push({ name: w.kind, tokens: 0, cost: 0, sessions: 0, workingS: Number(w.s) });
+    else if (Number(w.s) > 0) byKind.push({ name: w.kind, tokens: 0, cost: 0, priced: PRICED_KINDS.includes(w.kind as AgentKind), sessions: 0, workingS: Number(w.s) });
   }
 
   const sumSince = (ms: number): number =>

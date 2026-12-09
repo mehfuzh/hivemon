@@ -143,7 +143,7 @@ export function UsageView({ columns, rows, range, report, enabled, file, theme =
             {fmtTokens(r.tokens).padStart(8)}{' '}
             <Text color={resolveColor(theme, byKind ? kindSlot(r.name) ?? 'ok' : 'ok')}>{hiveBar((r.tokens / top) * 100, barW)}</Text>
             {byKind ? fmtDuration(r.workingS ?? 0).padStart(9) : ''}
-            {showCost ? fmtCost(r.cost).padStart(8) : ''}
+            {showCost ? (r.priced ? fmtCost(r.cost) : '—').padStart(8) : ''}
             {String(r.sessions).padStart(5)}
           </Text>
         );
