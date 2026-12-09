@@ -73,13 +73,15 @@ Open an issue at https://github.com/mehfuzh/hivemon/issues with:
 
 ## Releases (maintainers)
 
-Run the **Cut release** workflow — from the Actions tab, or:
+Run the **Cut release** workflow — pick **patch**, **minor** or **major**
+from the Actions tab, or:
 
 ```sh
-gh workflow run release.yml -f version=X.Y.Z
+gh workflow run release.yml -f bump=patch   # or minor / major
 ```
 
-It bumps `version` in `package.json` and `package-lock.json`, the
+It computes the next version from `package.json`, bumps `version` there
+and in `package-lock.json`, the
 `HIVEMON_VERSION` default in `install.sh`, copies it to `docs/install.sh`
 (that copy is what `https://hivemon.dev/install.sh` serves; a test fails if
 they differ), updates the website's `softwareVersion` and the README
