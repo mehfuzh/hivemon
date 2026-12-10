@@ -1,11 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { rcFileFor, setupTelemetry, telemetryBlock } from '../src/lib/setup.js';
+import { execFileSync } from 'node:child_process';
+import {
+  envScript, installSourceLine, rcFileFor, refreshEnvScript, removeSourceLine, removeTelemetry,
+  setupTelemetry, sourceLine,
+} from '../src/lib/setup.js';
+import { loadConfig, otlpPort } from '../src/lib/config.js';
 
 const tmpHome = () => mkdtemp(path.join(os.tmpdir(), 'hivemon-setup-'));
+const envFor = (home: string) => ({ XDG_CONFIG_HOME: path.join(home, '.config') });
+const exists = (f: string) => access(f).then(() => true, () => false);
+
+const LINE = sourceLine('/h/.config/hivemon/env.sh', '/h');
+
+const LEGACY_090 = [
+  '',
+  '# hivemon agents tile — Claude Code OTLP telemetry → hivemon receiver',
+  'export CLAUDE_CODE_ENABLE_TELEMETRY=1',
+  'export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp',
+  'export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318',
+  '',
+].join('\n');
 
 test('rcFileFor picks .zshrc / .bashrc from $SHELL, null otherwise', () => {
   assert.equal(rcFileFor('/bin/zsh', '/h'), path.join('/h', '.zshrc'));
@@ -14,31 +32,116 @@ test('rcFileFor picks .zshrc / .bashrc from $SHELL, null otherwise', () => {
   assert.equal(rcFileFor(undefined, '/h'), null);
 });
 
-test('setup appends the exports to an existing rc, keeping its content', async () => {
+test('sourceLine writes paths under home as $HOME and guards with if', () => {
+  assert.equal(LINE,
+    '# hivemon telemetry (undo with: hivemon setup --remove)\n' +
+    'if [ -r "$HOME/.config/hivemon/env.sh" ]; then . "$HOME/.config/hivemon/env.sh"; fi');
+  assert.ok(sourceLine('/opt/x/hivemon/env.sh', '/h').includes('"/opt/x/hivemon/env.sh"'));
+  assert.equal(sourceLine('/h/.config/hivemon/env.sh', '/h//'), LINE, 'unnormalised home');
+});
+
+test('envScript sets defaults that an existing value overrides', () => {
+  const script = envScript({ otlpPort: 5555 });
+  const run = (pre: string) => execFileSync('sh', ['-c', `${pre}\n${script}\necho "$OTEL_EXPORTER_OTLP_ENDPOINT $OTEL_METRIC_EXPORT_INTERVAL"`], { env: {} }).toString().trim();
+  assert.equal(run(''), 'http://127.0.0.1:5555 10000');
+  assert.equal(run('OTEL_METRIC_EXPORT_INTERVAL=5000'), 'http://127.0.0.1:5555 5000');
+  assert.ok(envScript().includes('DOCENT_ENABLE_TELEMETRY:=1'));
+});
+
+test('installSourceLine appends once, separated from existing content', () => {
+  const r = installSourceLine('alias ll="ls -l"', LINE);
+  assert.deepEqual(r, { content: `alias ll="ls -l"\n\n${LINE}\n`, present: false, migrated: false, manual: false });
+  const again = installSourceLine(r.content, LINE);
+  assert.equal(again.content, r.content);
+  assert.equal(again.present, true);
+  assert.equal(installSourceLine('', LINE).content, LINE + '\n');
+});
+
+test('installSourceLine replaces the 0.9.0 block in place', () => {
+  const r = installSourceLine('alias ll="ls -l"\n' + LEGACY_090 + 'alias g=git\n', LINE);
+  assert.equal(r.content, `alias ll="ls -l"\n\n${LINE}\nalias g=git\n`);
+  assert.equal(r.migrated, true);
+  assert.equal(r.manual, false);
+});
+
+test('installSourceLine migrates a partial legacy block (header + one export)', () => {
+  const before = 'x=1\n# hivemon agents tile — Claude Code OTLP telemetry → hivemon receiver\nexport CLAUDE_CODE_ENABLE_TELEMETRY=1\n';
+  assert.equal(installSourceLine(before, LINE).content, `x=1\n${LINE}\n`);
+});
+
+test('installSourceLine keeps hand-written exports and flags them', () => {
+  const mine = 'export CLAUDE_CODE_ENABLE_TELEMETRY=1\n';
+  const r = installSourceLine(mine, LINE);
+  assert.equal(r.content, `${mine}\n${LINE}\n`);
+  assert.equal(r.manual, true);
+});
+
+test('removeSourceLine drops the line and legacy blocks, keeping the rest', () => {
+  const installed = installSourceLine('alias ll="ls -l"\n', LINE).content;
+  assert.deepEqual(removeSourceLine(installed), { content: 'alias ll="ls -l"\n', changed: true });
+  assert.deepEqual(removeSourceLine('alias ll="ls -l"\n' + LEGACY_090), { content: 'alias ll="ls -l"\n', changed: true });
+  assert.equal(removeSourceLine('# hivemon/env.sh is cool\n').changed, false);
+  const cmd = LINE.split('\n')[1];
+  assert.deepEqual(removeSourceLine(`# my note\n${cmd}\n`), { content: '# my note\n', changed: true },
+    'only our own comment is removed with the line');
+});
+
+test('setup writes env.sh and the rc line, and is idempotent', async () => {
   const home = await tmpHome();
+  const env = envFor(home);
   const rc = path.join(home, '.zshrc');
   await writeFile(rc, 'alias ll="ls -l"\n');
-  const r = await setupTelemetry({ shell: '/bin/zsh', home });
-  assert.deepEqual(r, { kind: 'added', rc });
+  const r = await setupTelemetry({ shell: '/bin/zsh', home, env });
+  assert.equal(r.kind, 'done');
+  assert.ok(r.kind === 'done' && r.rcChange === 'added' && r.savedPort === undefined);
+  assert.equal(await readFile(path.join(home, '.config/hivemon/env.sh'), 'utf8'), envScript());
+  assert.equal(await exists(path.join(home, '.config/hivemon/config.json')), false, 'defaults are not saved');
+  const r2 = await setupTelemetry({ shell: '/bin/zsh', home, env });
+  assert.ok(r2.kind === 'done' && r2.rcChange === 'present');
   const content = await readFile(rc, 'utf8');
-  assert.ok(content.startsWith('alias ll="ls -l"\n'));
-  assert.ok(content.includes('export CLAUDE_CODE_ENABLE_TELEMETRY=1'));
-  assert.ok(content.includes('OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318'));
+  assert.equal(content.split('hivemon/env.sh').length - 1, 2, 'one line, path quoted twice');
 });
 
-test('setup creates the rc when missing and is idempotent', async () => {
+test('setup saves an explicit port to config.json, and the receiver reads it', async () => {
   const home = await tmpHome();
-  const rc = path.join(home, '.bashrc');
-  assert.equal((await setupTelemetry({ shell: '/bin/bash', home })).kind, 'added');
-  assert.deepEqual(await setupTelemetry({ shell: '/bin/bash', home }), { kind: 'already', rc });
-  const content = await readFile(rc, 'utf8');
-  assert.equal(content.split('CLAUDE_CODE_ENABLE_TELEMETRY').length - 1, 1);
+  const env = envFor(home);
+  const r = await setupTelemetry({ shell: '/bin/bash', home, env, port: 5555 });
+  assert.ok(r.kind === 'done' && r.savedPort === 5555);
+  assert.deepEqual(loadConfig(env), { otlpPort: 5555 });
+  assert.equal(otlpPort(env), 5555);
+  assert.equal(otlpPort({ ...env, HIVEMON_OTLP_PORT: '6000' }), 6000, 'env var beats config');
+  assert.ok((await readFile(path.join(home, '.config/hivemon/env.sh'), 'utf8')).includes('127.0.0.1:5555'));
 });
 
-test('setup returns the block for unknown shells and honours a custom port', async () => {
+test('setup handles unknown shells by writing env.sh and printing the line', async () => {
   const home = await tmpHome();
-  const r = await setupTelemetry({ shell: '/usr/bin/fish', home, port: 5555 });
+  const r = await setupTelemetry({ shell: '/usr/bin/fish', home, env: envFor(home) });
   assert.equal(r.kind, 'unknown-shell');
-  assert.ok(r.kind === 'unknown-shell' && r.block.includes('127.0.0.1:5555'));
-  assert.ok(telemetryBlock().includes('127.0.0.1:4318'));
+  assert.ok(r.kind === 'unknown-shell' && r.exports.includes('export CLAUDE_CODE_ENABLE_TELEMETRY=1'));
+  assert.ok(await exists(path.join(home, '.config/hivemon/env.sh')));
+});
+
+test('refreshEnvScript rewrites a stale env.sh but never creates one', async () => {
+  const home = await tmpHome();
+  const env = envFor(home);
+  const file = path.join(home, '.config/hivemon/env.sh');
+  assert.equal(await refreshEnvScript(env), false);
+  assert.equal(await exists(file), false);
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, ': "${CLAUDE_CODE_ENABLE_TELEMETRY:=1}"; export CLAUDE_CODE_ENABLE_TELEMETRY\n');
+  assert.equal(await refreshEnvScript(env), true);
+  assert.equal(await readFile(file, 'utf8'), envScript());
+  assert.equal(await refreshEnvScript(env), false);
+});
+
+test('remove undoes setup', async () => {
+  const home = await tmpHome();
+  const env = envFor(home);
+  const rc = path.join(home, '.zshrc');
+  await writeFile(rc, 'alias ll="ls -l"\n');
+  await setupTelemetry({ shell: '/bin/zsh', home, env });
+  assert.deepEqual(await removeTelemetry({ shell: '/bin/zsh', home, env }), { rc, rcChanged: true, envRemoved: true });
+  assert.equal(await readFile(rc, 'utf8'), 'alias ll="ls -l"\n');
+  assert.equal(await exists(path.join(home, '.config/hivemon/env.sh')), false);
+  assert.deepEqual(await removeTelemetry({ shell: '/bin/zsh', home, env }), { rc, rcChanged: false, envRemoved: false });
 });
