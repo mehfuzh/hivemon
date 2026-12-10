@@ -72,8 +72,9 @@ display modes (auto, color).
    blocked, hollow grey (`⬡`) when quiet. The Agent activity hive uses the
    same colours: each hexagon in the colour of the agent that used the most
    tokens in it.
-  hivemon runs its own loopback OTLP/JSON receiver (port 4318, override
-  with `HIVEMON_OTLP_PORT`) — no external collector needed. hivemon also scans
+  hivemon runs its own loopback OTLP/JSON receiver (port 4318; change it
+  with `hivemon setup --port N`, or `HIVEMON_OTLP_PORT` for one run) — no
+  external collector needed. hivemon also scans
   local processes every few seconds, so every running `claude` (and
   `docent`/`opencode`) shows up as an idle row even without telemetry;
   tokens fill in once it exports. Helper processes (Claude's browser
@@ -130,11 +131,15 @@ needed. Installs `hivemon` (and its short alias `hmon`) on your PATH. Upgrade wi
 remove with `brew uninstall hivemon`, sanity-check with
 `brew test mehfuzh/tap/hivemon`.
 For the optional Claude Code telemetry, run `hivemon setup` once after
-installing: it appends the `export` snippet to your `~/.zshrc`/`~/.bashrc`
-(skipped if the exports are already there). Homebrew can't do this for you:
-it runs formula install hooks in a sandbox with a temporary `HOME`, so a
-formula can't edit your shell rc. The snippet is also in the caveats, on
-`brew info hivemon`. No telemetry, no problem — everything else works with
+installing. It writes the exports to `~/.config/hivemon/env.sh` and adds one
+line to your `~/.zshrc`/`~/.bashrc` that loads it. hivemon keeps `env.sh` up
+to date itself when you upgrade, so the rc line never changes. Pick another
+receiver port with `hivemon setup --port 5555` (saved to
+`~/.config/hivemon/config.json`); override any single variable by exporting
+it in your rc; undo it all with `hivemon setup --remove`.
+Homebrew can't do this for you: it runs formula install hooks in a sandbox
+with a temporary `HOME`, so a formula can't edit your shell rc. The snippet
+is also in the caveats, on `brew info hivemon`. No telemetry, no problem — everything else works with
 zero configuration.
 The formula lives in [`Formula/hivemon.rb`](Formula/hivemon.rb) and is published
 through the [mehfuzh/homebrew-tap](https://github.com/mehfuzh/homebrew-tap)
@@ -158,8 +163,8 @@ Pick a specific release with `HIVEMON_VERSION` (defaults to `v0.9.0`):
 curl -fsSL https://hivemon.dev/install.sh | HIVEMON_VERSION=v0.2.0 bash
 ```
 The installer also asks whether to enable **agent telemetry** for the Agents
-tile — answering `y` appends the Claude Code OTLP exports to your `~/.zshrc`
-(or `~/.bashrc`), only if they aren't there already. Pre-answer it with
+tile — answering `y` runs `hivemon setup` (see above). If you already opted
+in, re-running the installer refreshes the setup without asking. Pre-answer it with
 `HIVEMON_TELEMETRY=yes` (or `no` to skip the prompt):
 ```sh
 curl -fsSL https://hivemon.dev/install.sh | HIVEMON_TELEMETRY=yes bash

@@ -46,8 +46,9 @@ class Hivemon < Formula
 
         hivemon setup
 
-      It appends these lines to ~/.zshrc or ~/.bashrc (skipped if they
-      are already there); open a new shell afterwards:
+      It writes these to ~/.config/hivemon/env.sh (kept current by hivemon
+      on upgrades) and adds one line to ~/.zshrc or ~/.bashrc that loads
+      it; `hivemon setup --remove` undoes it. Open a new shell afterwards:
 
         export CLAUDE_CODE_ENABLE_TELEMETRY=1
         export DOCENT_ENABLE_TELEMETRY=1
@@ -56,8 +57,8 @@ class Hivemon < Formula
         export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
         export OTEL_METRIC_EXPORT_INTERVAL=10000
 
-      hivemon listens on loopback OTLP/JSON (port 4318, override with
-      HIVEMON_OTLP_PORT). `hmon` is a short alias for `hivemon`.
+      hivemon listens on loopback OTLP/JSON (port 4318; change it with
+      `hivemon setup --port N`). `hmon` is a short alias for `hivemon`.
     EOS
   end
 
