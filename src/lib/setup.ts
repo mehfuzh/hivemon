@@ -84,59 +84,101 @@ function dropSourceLine(lines: string[], i: number): string[] {
 
 /** Header of the unsourced block that hivemon ≤ 0.9.0 appended to the rc. */
 const LEGACY_HEADER = '# hivemon agents tile — Claude Code OTLP telemetry → hivemon receiver';
-const LEGACY_VAR = /^export\s+(CLAUDE_CODE_ENABLE_TELEMETRY|DOCENT_ENABLE_TELEMETRY|OTEL_[A-Z_]+)=/;
 
-/** Line ranges [start, end) of every legacy block. */
-function legacyBlocks(lines: string[]): [number, number][] {
-  const out: [number, number][] = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim() !== LEGACY_HEADER) continue;
-    let end = i + 1;
-    while (end < lines.length && LEGACY_VAR.test(lines[end].trim())) end++;
-    out.push([i, end]);
-    i = end - 1;
+const LOOPBACK_ENDPOINT = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d+)\/?$/;
+
+/** Variables env.sh owns, and the values it gives them. An rc export of one of
+ *  these to the same value is redundant once env.sh is sourced. */
+const OWNED: Record<string, (v: string) => boolean> = {
+  CLAUDE_CODE_ENABLE_TELEMETRY: (v) => v === '1',
+  DOCENT_ENABLE_TELEMETRY: (v) => v === '1',
+  OTEL_METRICS_EXPORTER: (v) => v === 'otlp',
+  OTEL_LOGS_EXPORTER: (v) => v === 'otlp',
+  OTEL_EXPORTER_OTLP_PROTOCOL: (v) => v === 'http/json',
+  OTEL_EXPORTER_OTLP_ENDPOINT: (v) => LOOPBACK_ENDPOINT.test(v),
+  OTEL_METRIC_EXPORT_INTERVAL: (v) => v === '10000',
+};
+
+/** `export A=1 B=2  # note` at column 0 → [[A,'1'],[B,'2']]; null otherwise.
+ *  Indented lines are skipped on purpose: they may sit in an if/function body,
+ *  and deleting the only statement there would leave a syntax error. */
+function parseExport(line: string): [string, string][] | null {
+  const m = /^export\s+(.+?)\s*(?:\s#.*)?$/.exec(line);
+  if (!m) return null;
+  const pairs: [string, string][] = [];
+  for (const tok of m[1].split(/\s+/)) {
+    const kv = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(tok);
+    if (!kv) return null;
+    pairs.push([kv[1], kv[2].replace(/^(["'])(.*)\1$/, '$2')]);
   }
-  return out;
+  return pairs;
 }
+
+/** True when deleting the line leaves the environment env.sh produces. */
+function isRedundant(line: string): boolean {
+  if (line.trim() === LEGACY_HEADER) return true;
+  const pairs = parseExport(line);
+  return !!pairs && pairs.every(([k, v]) => OWNED[k]?.(v) ?? false);
+}
+
+/** Lines that still set a variable env.sh owns (shown to the user). */
+const setsOwned = (l: string) =>
+  !l.trimStart().startsWith('#') && Object.keys(OWNED).some((k) => new RegExp(`\\b${k}=`).test(l));
 
 export interface RcEdit {
   content: string;
   /** source line was already there */
   present: boolean;
-  /** legacy block(s) were removed (the first replaced by the source line) */
-  migrated: boolean;
-  /** CLAUDE_CODE_ENABLE_TELEMETRY is still exported by the user's own lines */
-  manual: boolean;
+  /** redundant hivemon exports removed from the rc */
+  removed: number;
+  /** loopback ports the removed endpoint exports pointed at */
+  oldPorts: number[];
+  /** remaining lines that set an env.sh variable themselves, as "N: text" */
+  kept: string[];
 }
 
-/** Pure core of setup's rc edit: ensure the source line, drop legacy blocks. */
+/** Remove redundant hivemon exports; returns the index of the first removal. */
+function scrub(lines: string[]): { lines: string[]; first: number; removed: number; oldPorts: number[] } {
+  const oldPorts = new Set<number>();
+  let first = -1;
+  let removed = 0;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!isRedundant(lines[i])) continue;
+    for (const [k, v] of parseExport(lines[i]) ?? []) {
+      const m = k === 'OTEL_EXPORTER_OTLP_ENDPOINT' ? LOOPBACK_ENDPOINT.exec(v) : null;
+      if (m) oldPorts.add(Number(m[1]));
+    }
+    lines = collapseBlank([...lines.slice(0, i), ...lines.slice(i + 1)], i);
+    first = i;
+    removed++;
+  }
+  return { lines, first: Math.min(first, lines.length), removed, oldPorts: [...oldPorts] };
+}
+
+/** Pure core of setup's rc edit: drop redundant hivemon exports (old installer
+ *  block, or the snippet pasted from the README) and ensure the source line,
+ *  in the place of the first removed export when there was one. */
 export function installSourceLine(content: string, line: string): RcEdit {
-  let lines = content.split('\n');
-  const blocks = legacyBlocks(lines);
-  const present = lines.some(isSourceLine);
-  // Replace the first legacy block in place (keeps its order relative to the
-  // user's own overrides); drop the rest.
-  for (let b = blocks.length - 1; b >= 0; b--) {
-    const [s, e] = blocks[b];
-    const replacement = b === 0 && !present ? [line] : [];
-    lines = [...lines.slice(0, s), ...replacement, ...lines.slice(e)];
-    if (replacement.length === 0) lines = collapseBlank(lines, s);
+  const present = content.split('\n').some(isSourceLine);
+  const { lines, first, removed, oldPorts } = scrub(content.split('\n'));
+  let next: string;
+  if (present) {
+    next = lines.join('\n');
+  } else if (removed > 0) {
+    next = [...lines.slice(0, first), line, ...lines.slice(first)].join('\n');
+    if (!next.endsWith('\n')) next += '\n';
+  } else {
+    const body = lines.join('\n');
+    const sep = body === '' ? '' : body.endsWith('\n') ? '\n' : '\n\n';
+    next = body + sep + line + '\n';
   }
-  let next = lines.join('\n');
-  if (!present && blocks.length === 0) {
-    const sep = next === '' ? '' : next.endsWith('\n') ? '\n' : '\n\n';
-    next = next + sep + line + '\n';
-  }
-  const manual = next.split('\n').some((l) => /^\s*export\s+CLAUDE_CODE_ENABLE_TELEMETRY=/.test(l));
-  return { content: next, present, migrated: blocks.length > 0, manual };
+  const kept = next.split('\n').flatMap((l, i) => (setsOwned(l) ? [`${i + 1}: ${l.trim()}`] : []));
+  return { content: next, present, removed, oldPorts, kept };
 }
 
-/** Pure core of `--remove`: drop the source line and any legacy blocks. */
+/** Pure core of `--remove`: drop the source line and redundant exports. */
 export function removeSourceLine(content: string): { content: string; changed: boolean } {
-  let lines = content.split('\n');
-  for (const [s, e] of legacyBlocks(lines).reverse()) {
-    lines = collapseBlank([...lines.slice(0, s), ...lines.slice(e)], s);
-  }
+  let { lines } = scrub(content.split('\n'));
   for (let i = lines.length - 1; i >= 0; i--) {
     if (isSourceLine(lines[i])) {
       lines = dropSourceLine(lines, i);
@@ -191,9 +233,12 @@ export type SetupResult =
       rc: string;
       envFile: string;
       rcChange: 'added' | 'migrated' | 'present';
+      /** redundant exports removed from the rc */
+      removed: number;
       /** port written to config.json this run */
       savedPort?: number;
-      manual: boolean;
+      /** lines that still set telemetry variables themselves */
+      kept: string[];
     }
   | { kind: 'unknown-shell'; envFile: string; line: string; exports: string; savedPort?: number };
 
@@ -206,28 +251,30 @@ export async function setupTelemetry(opts: {
 } = {}): Promise<SetupResult> {
   const env = opts.env ?? process.env;
   const home = opts.home ?? os.homedir();
-
-  let cfg = loadConfig(env);
-  let savedPort: number | undefined;
-  if (opts.port !== undefined && opts.port !== (cfg.otlpPort ?? DEFAULT_OTLP_PORT)) {
-    await saveConfig({ otlpPort: opts.port }, env);
-    cfg = { ...cfg, otlpPort: opts.port };
-    savedPort = opts.port;
-  }
-
   const file = envFile(env);
-  await writeEnvScript(cfg, env);
   const line = sourceLine(file, home);
-
   const rc = rcFileFor(opts.shell ?? env.SHELL, home);
-  if (!rc) return { kind: 'unknown-shell', envFile: file, line, exports: plainExports(cfg), savedPort };
+  const before = rc ? await readOrEmpty(rc) : '';
+  const edit = rc ? installSourceLine(before, line) : null;
 
-  const before = await readOrEmpty(rc);
-  const edit = installSourceLine(before, line);
+  // Port: explicit > config.json > the one an old rc export used (so removing
+  // that export doesn't silently move the endpoint) > default.
+  let cfg = loadConfig(env);
+  const migrated = edit?.oldPorts.length === 1 ? edit.oldPorts[0] : undefined;
+  const want = opts.port ?? cfg.otlpPort ?? migrated;
+  let savedPort: number | undefined;
+  if (want !== undefined && want !== (cfg.otlpPort ?? DEFAULT_OTLP_PORT)) {
+    await saveConfig({ otlpPort: want }, env);
+    cfg = { ...cfg, otlpPort: want };
+    savedPort = want;
+  }
+  await writeEnvScript(cfg, env);
+
+  if (!rc || !edit) return { kind: 'unknown-shell', envFile: file, line, exports: plainExports(cfg), savedPort };
   // writeFile follows symlinks, so a dotfiles-managed ~/.zshrc stays a link.
   if (edit.content !== before) await writeFile(rc, edit.content);
-  const rcChange = edit.present ? 'present' : edit.migrated ? 'migrated' : 'added';
-  return { kind: 'done', rc, envFile: file, rcChange, savedPort, manual: edit.manual };
+  const rcChange = edit.present ? 'present' : edit.removed > 0 ? 'migrated' : 'added';
+  return { kind: 'done', rc, envFile: file, rcChange, removed: edit.removed, savedPort, kept: edit.kept };
 }
 
 export type RemoveResult = { rc: string | null; rcChanged: boolean; envRemoved: boolean };
@@ -257,16 +304,18 @@ export function describeSetup(r: SetupResult): string {
       'For a POSIX shell, add this line to its rc file:\n  ' + r.line + '\n' +
       'Otherwise set these in the environment you run claude from:\n' + r.exports;
   }
+  const n = `${r.removed} old telemetry export line${r.removed === 1 ? '' : 's'}`;
   const rcMsg = {
     added: `Added a line to ${r.rc} that loads it.`,
-    migrated: `Replaced the old telemetry exports in ${r.rc} with a line that loads it.`,
-    present: `${r.rc} already loads it.`,
+    migrated: `Replaced ${n} in ${r.rc} with a line that loads it.`,
+    present: r.removed > 0 ? `${r.rc} already loads it; removed ${n}.` : `${r.rc} already loads it.`,
   }[r.rcChange];
-  const reload = r.rcChange === 'present' ? '' : '\n  Open a new shell (or `source` it), then run claude — its sessions light up the Agents tile.';
-  const manual = r.manual
-    ? `\n  Note: ${r.rc} still exports CLAUDE_CODE_ENABLE_TELEMETRY itself; your own exports win over env.sh.`
-    : '';
-  return `✔ Telemetry exports are in ${r.envFile} (hivemon keeps it up to date).\n  ${rcMsg}${port}${reload}${manual}`;
+  const reload = r.rcChange === 'present' && r.removed === 0 ? ''
+    : '\n  Open a new shell (or `source` it), then run claude — its sessions light up the Agents tile.';
+  const kept = r.kept.length === 0 ? ''
+    : `\n  Left alone — these set telemetry variables to your own values, which win over env.sh:\n` +
+      r.kept.map((l) => `    ${r.rc}:${l}`).join('\n');
+  return `✔ Telemetry exports are in ${r.envFile} (hivemon keeps it up to date).\n  ${rcMsg}${port}${reload}${kept}`;
 }
 
 export function describeRemove(r: RemoveResult): string {

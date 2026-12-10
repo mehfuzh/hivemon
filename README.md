@@ -132,8 +132,10 @@ remove with `brew uninstall hivemon`, sanity-check with
 `brew test mehfuzh/tap/hivemon`.
 For the optional Claude Code telemetry, run `hivemon setup` once after
 installing. It writes the exports to `~/.config/hivemon/env.sh` and adds one
-line to your `~/.zshrc`/`~/.bashrc` that loads it. hivemon keeps `env.sh` up
-to date itself when you upgrade, so the rc line never changes. Pick another
+line to your `~/.zshrc`/`~/.bashrc` that loads it, removing any older
+copies of the same exports from the rc (ones set to other values stay, and
+are listed). hivemon keeps `env.sh` up to date itself when you upgrade, so
+the rc line never changes. Pick another
 receiver port with `hivemon setup --port 5555` (saved to
 `~/.config/hivemon/config.json`); override any single variable by exporting
 it in your rc; undo it all with `hivemon setup --remove`.

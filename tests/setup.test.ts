@@ -50,7 +50,7 @@ test('envScript sets defaults that an existing value overrides', () => {
 
 test('installSourceLine appends once, separated from existing content', () => {
   const r = installSourceLine('alias ll="ls -l"', LINE);
-  assert.deepEqual(r, { content: `alias ll="ls -l"\n\n${LINE}\n`, present: false, migrated: false, manual: false });
+  assert.deepEqual(r, { content: `alias ll="ls -l"\n\n${LINE}\n`, present: false, removed: 0, oldPorts: [], kept: [] });
   const again = installSourceLine(r.content, LINE);
   assert.equal(again.content, r.content);
   assert.equal(again.present, true);
@@ -60,8 +60,9 @@ test('installSourceLine appends once, separated from existing content', () => {
 test('installSourceLine replaces the 0.9.0 block in place', () => {
   const r = installSourceLine('alias ll="ls -l"\n' + LEGACY_090 + 'alias g=git\n', LINE);
   assert.equal(r.content, `alias ll="ls -l"\n\n${LINE}\nalias g=git\n`);
-  assert.equal(r.migrated, true);
-  assert.equal(r.manual, false);
+  assert.equal(r.removed, 4);
+  assert.deepEqual(r.oldPorts, [4318]);
+  assert.deepEqual(r.kept, []);
 });
 
 test('installSourceLine migrates a partial legacy block (header + one export)', () => {
@@ -69,11 +70,48 @@ test('installSourceLine migrates a partial legacy block (header + one export)', 
   assert.equal(installSourceLine(before, LINE).content, `x=1\n${LINE}\n`);
 });
 
-test('installSourceLine keeps hand-written exports and flags them', () => {
-  const mine = 'export CLAUDE_CODE_ENABLE_TELEMETRY=1\n';
+test('installSourceLine scrubs the README snippet pasted without a header', () => {
+  const pasted = [
+    'alias ll="ls -l"',
+    'export CLAUDE_CODE_ENABLE_TELEMETRY=1',
+    'export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp',
+    'export OTEL_EXPORTER_OTLP_ENDPOINT="http://localhost:5555"',
+    'export OTEL_METRIC_EXPORT_INTERVAL=10000   # faster metric updates',
+    'export OTEL_LOGS_EXPORT_INTERVAL=1000      # faster event updates',
+    'alias g=git',
+    '',
+  ].join('\n');
+  const r = installSourceLine(pasted, LINE);
+  assert.equal(r.content,
+    `alias ll="ls -l"\n${LINE}\nexport OTEL_LOGS_EXPORT_INTERVAL=1000      # faster event updates\nalias g=git\n`);
+  assert.deepEqual(r.oldPorts, [5555]);
+  assert.deepEqual(r.kept, [], 'OTEL_LOGS_EXPORT_INTERVAL is not an env.sh variable');
+});
+
+test('installSourceLine keeps exports with the user\'s own values, and reports them', () => {
+  const mine = [
+    'export OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example:4318',
+    'export CLAUDE_CODE_ENABLE_TELEMETRY=1 MY_VAR=x',
+    'if true; then',
+    '  export CLAUDE_CODE_ENABLE_TELEMETRY=1',
+    'fi',
+    '',
+  ].join('\n');
   const r = installSourceLine(mine, LINE);
+  assert.equal(r.removed, 0);
   assert.equal(r.content, `${mine}\n${LINE}\n`);
-  assert.equal(r.manual, true);
+  assert.deepEqual(r.kept, [
+    '1: export OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example:4318',
+    '2: export CLAUDE_CODE_ENABLE_TELEMETRY=1 MY_VAR=x',
+    '4: export CLAUDE_CODE_ENABLE_TELEMETRY=1',
+  ]);
+});
+
+test('installSourceLine scrubs stragglers even when the source line is present', () => {
+  const r = installSourceLine(`${LINE}\nexport DOCENT_ENABLE_TELEMETRY=1\n`, LINE);
+  assert.equal(r.content, `${LINE}\n`);
+  assert.equal(r.present, true);
+  assert.equal(r.removed, 1);
 });
 
 test('removeSourceLine drops the line and legacy blocks, keeping the rest', () => {
@@ -84,6 +122,8 @@ test('removeSourceLine drops the line and legacy blocks, keeping the rest', () =
   const cmd = LINE.split('\n')[1];
   assert.deepEqual(removeSourceLine(`# my note\n${cmd}\n`), { content: '# my note\n', changed: true },
     'only our own comment is removed with the line');
+  assert.deepEqual(removeSourceLine('export DOCENT_ENABLE_TELEMETRY=1\nexport OTEL_METRIC_EXPORT_INTERVAL=5000\n'),
+    { content: 'export OTEL_METRIC_EXPORT_INTERVAL=5000\n', changed: true });
 });
 
 test('setup writes env.sh and the rc line, and is idempotent', async () => {
@@ -110,6 +150,17 @@ test('setup saves an explicit port to config.json, and the receiver reads it', a
   assert.deepEqual(loadConfig(env), { otlpPort: 5555 });
   assert.equal(otlpPort(env), 5555);
   assert.equal(otlpPort({ ...env, HIVEMON_OTLP_PORT: '6000' }), 6000, 'env var beats config');
+  assert.ok((await readFile(path.join(home, '.config/hivemon/env.sh'), 'utf8')).includes('127.0.0.1:5555'));
+});
+
+test('setup carries a custom port from a removed rc export into config.json', async () => {
+  const home = await tmpHome();
+  const env = envFor(home);
+  const rc = path.join(home, '.zshrc');
+  await writeFile(rc, 'export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:5555\n');
+  const r = await setupTelemetry({ shell: '/bin/zsh', home, env });
+  assert.ok(r.kind === 'done' && r.rcChange === 'migrated' && r.removed === 1 && r.savedPort === 5555);
+  assert.deepEqual(loadConfig(env), { otlpPort: 5555 });
   assert.ok((await readFile(path.join(home, '.config/hivemon/env.sh'), 'utf8')).includes('127.0.0.1:5555'));
 });
 
