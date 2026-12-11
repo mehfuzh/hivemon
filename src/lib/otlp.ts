@@ -4,6 +4,7 @@
  * Claude Code supports `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, so hivemon
  * needs no protobuf dependency and no external collector.
  */
+import { KNOWN_AGENTS, kindForService } from './known-agents.js';
 
 export interface OtlpAttr {
   key: string;
@@ -131,8 +132,8 @@ export function parseLogs(body: unknown, nowMs = Date.now()): EventRecord[] {
           const bodyName = r?.body?.stringValue ?? '';
           let name = bodyName && (!attrName || bodyName.endsWith(`.${attrName}`)) ? bodyName : attrName;
           if (name && !name.includes('.') && BARE_EVENTS.has(name)) {
-            const prefix = (attrs['service.name'] ?? '').includes('docent') ? 'docent' : 'claude_code';
-            name = `${prefix}.${name}`;
+            const prefix = KNOWN_AGENTS[kindForService(attrs['service.name'] ?? '')].telemetry.prefix;
+            if (prefix) name = `${prefix}${name}`;
           }
         if (!name) continue;
         const ns = r?.timeUnixNano ? Number(r.timeUnixNano) : NaN;

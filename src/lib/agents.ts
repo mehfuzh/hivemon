@@ -8,8 +8,13 @@
  */
 import type { EventRecord, MetricPoint } from './otlp.js';
 import type { ColorSlot } from './theme.js';
+import {
+  AGENT_KINDS, ENABLE_VARS, KNOWN_AGENTS, PRICED_KINDS, TELEMETRY_PREFIXES, isHelperProcess, kindForService,
+  type AgentKind,
+} from './known-agents.js';
 
-export type AgentKind = 'claude' | 'opencode' | 'docent';
+export type { AgentKind };
+export { PRICED_KINDS };
 export type AgentState = 'working' | 'blocked' | 'idle' | 'done';
 
 export interface AgentSession {
@@ -50,23 +55,15 @@ export const PRUNE_AFTER_MS = 60 * 60_000;
 const sessionId = (attrs: Record<string, string>): string =>
   attrs['session.id'] || attrs['ccr.session.id'] || 'unknown';
 
-/** Metric/event name prefixes hivemon understands; Docent mirrors Claude
- *  Code's names under its own prefix (`docent.token.usage`, …). */
-const PREFIXES = ['claude_code.', 'docent.'] as const;
-
 /** The name without its agent prefix (`token.usage`), or null when the name
- *  isn't one of ours. */
+ *  isn't one of ours. Docent mirrors Claude Code's names under its own
+ *  prefix (`docent.token.usage`, …); prefixes live in known-agents.ts. */
 export function telemetryName(name: string): string | null {
-  const prefix = PREFIXES.find((p) => name.startsWith(p));
+  const prefix = TELEMETRY_PREFIXES.find((p) => name.startsWith(p));
   return prefix ? name.slice(prefix.length) : null;
 }
 
-const kindOf = (attrs: Record<string, string>): AgentKind => {
-  const svc = attrs['service.name'] ?? '';
-  if (svc.includes('opencode')) return 'opencode';
-  if (svc.includes('docent')) return 'docent';
-  return 'claude';
-};
+const kindOf = (attrs: Record<string, string>): AgentKind => kindForService(attrs['service.name'] ?? '');
 
 /** Fold metric deltas into the per-session totals. Cumulative sums are
  *  tracked per session+metric+attribute-set and converted to deltas. */
@@ -187,18 +184,19 @@ export interface AgentProc {
   exportsTelemetry?: boolean;
 }
 
-/** Which agent a process is, or null. Helper processes are not sessions:
- *  Claude's browser bridge, docent's serve daemon and module workers. */
+/** Which agent a process is, or null. Helper processes are not sessions
+ *  (Claude's browser bridge, docent's serve daemon and module workers; the
+ *  list is in known-agents.ts). */
 export const procKind = (p: AgentProc): AgentKind | null => {
   const cmd = `${p.command ?? ''} ${p.params ?? ''}`.toLowerCase();
-  if (cmd.includes('--chrome-native-host')) return null;
+  if (isHelperProcess(cmd)) return null;
   // desktop apps (Claude.app's main process is literally named "Claude") are
   // not CLI agent sessions
   if (cmd.includes('.app/contents/macos/')) return null;
-  if (cmd.includes('__agent-serve') || /-m\s+smartloop\./.test(cmd)) return null;
   const name = p.name.toLowerCase();
-  for (const kind of ['claude', 'docent', 'opencode'] as const) {
-    if (name === kind || new RegExp(`(^|[\\s/])${kind}(\\s|$)`).test(cmd)) return kind;
+  for (const kind of AGENT_KINDS) {
+    const want = KNOWN_AGENTS[kind].process.name;
+    if (name === want || new RegExp(`(^|[\\s/])${want}(\\s|$)`).test(cmd)) return kind;
   }
   return null;
 };
@@ -291,11 +289,9 @@ export const STATE_SLOT: Record<AgentState, ColorSlot> = {
 
 /** Semantic colour slot per agent kind: every known tool gets its own colour
  *  (mono themes collapse them like everything else). */
-export const KIND_SLOT: Record<AgentKind, ColorSlot> = {
-  claude: 'claude',
-  docent: 'docent',
-  opencode: 'opencode',
-};
+export const KIND_SLOT = Object.fromEntries(
+  AGENT_KINDS.map((k) => [k, KNOWN_AGENTS[k].slot])
+) as Record<AgentKind, ColorSlot>;
 
 /** One hive node per session: working agents light up filled in their kind
  *  colour, blocked ones in warn; quiet sessions stay hollow and muted.
@@ -327,10 +323,6 @@ export function fmtTokens(n: number): string {
   if (n >= 1e3) return `${(n / 1e3).toFixed(1)}k`;
   return String(Math.round(n));
 }
-
-/** Agent kinds that report a cost. Docent keeps pricing inside its framework
- *  and opencode sends none, so their usage has no cost to show. */
-export const PRICED_KINDS: readonly AgentKind[] = ['claude'];
 
 export function fmtCost(usd: number): string {
   if (!Number.isFinite(usd) || usd < 0) usd = 0;
@@ -401,7 +393,7 @@ export function agentsRollup(sessions: AgentSession[]): string {
  *  setup snippet — graceful degradation. */
 export function telemetryHint(
   port: number,
-  configured = process.env.CLAUDE_CODE_ENABLE_TELEMETRY === '1'
+  configured = ENABLE_VARS.some((v) => process.env[v] === '1')
 ): string[] {
   if (configured) {
     return [
@@ -412,8 +404,7 @@ export function telemetryHint(
   }
   return [
     'no telemetry data yet — run `hivemon setup`, or in the shell you run claude from:',
-    'export CLAUDE_CODE_ENABLE_TELEMETRY=1',
-    'export DOCENT_ENABLE_TELEMETRY=1',
+    ...ENABLE_VARS.map((v) => `export ${v}=1`),
     'export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp',
     'export OTEL_EXPORTER_OTLP_PROTOCOL=http/json',
     `export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:${port}`,
