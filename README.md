@@ -4,8 +4,9 @@
 your terminal that watches your machine *and* your AI agents in one view:
 CPU, GPU, memory, network, disk and processes as interlocking hexagon
 hives — plus a live **Agents** tile for every `claude`, `opencode` and
-`docent` session on the box. Built with TypeScript, Ink, and
-systeminformation.
+`docent` session on the box, with `copilot`, `codex`, `gemini`,
+`cursor-agent` and `antigravity` listed from the process table.
+Built with TypeScript, Ink, and systeminformation.
 
 **Website:** [hivemon.dev](https://hivemon.dev) · **Install:** `brew install mehfuzh/tap/hivemon`
 or, without Homebrew, `curl -fsSL https://hivemon.dev/install.sh | bash`
@@ -59,6 +60,10 @@ display modes (auto, color).
   process discovery, native transcript/server reads, or their
   OpenTelemetry export: one row per session with a status glyph
   (`⬢` working, `⬡` idle, `✓` done, `!` blocked/needs you), model and tokens.
+  copilot, codex, gemini, cursor-agent and antigravity are listed from
+  the process table too, as idle rows with no state or tokens yet (their
+  telemetry can't reach hivemon today). Every agent's facts live in one table,
+  `src/lib/known-agents.ts`.
   The tile title rolls up the fleet — sessions, how many are blocked, total
   cost and commits/PRs created (`Agents · 2 sessions · 1 blocked · $2.46 ·
   2 commits · 1 PR`). Cost shows only when non-zero; commits/PRs come from
