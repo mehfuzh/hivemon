@@ -52,12 +52,48 @@ export function plainExports(cfg: Config = {}): string {
   return telemetryVars(cfg.otlpPort).map(([k, v]) => `export ${k}=${v}`).join('\n');
 }
 
-/** The rc file for a login shell path ($SHELL), or null for other shells. */
-export function rcFileFor(shell: string | undefined, home: string): string | null {
+/** Login files bash checks, in order. It reads only the first that exists. */
+const BASH_LOGIN_FILES = ['.bash_profile', '.bash_login', '.profile'];
+
+const mentionsBashrc = (text: string) => /\.bashrc\b/.test(text);
+
+/**
+ * The rc files to put the source line in, for the login shell in $SHELL.
+ * Returns null for shells hivemon doesn't set up.
+ *
+ * - zsh reads $ZDOTDIR/.zshrc, falling back to ~/.zshrc
+ * - bash reads ~/.bashrc in interactive non-login shells (Linux terminals)
+ * - bash login shells (macOS terminals, ssh) read only the first of
+ *   ~/.bash_profile, ~/.bash_login, ~/.profile. That file gets the line too,
+ *   unless it already loads ~/.bashrc.
+ * - On macOS with no login file at all, ~/.bash_profile is created. A new
+ *   ~/.bash_profile is never created next to an existing ~/.profile, because
+ *   bash would then stop reading ~/.profile.
+ */
+export async function rcFilesFor(
+  shell: string | undefined,
+  home: string,
+  env: Env = process.env,
+  platform: NodeJS.Platform = process.platform
+): Promise<string[] | null> {
   const name = path.basename(shell ?? '');
-  if (name === 'zsh') return path.join(home, '.zshrc');
-  if (name === 'bash') return path.join(home, '.bashrc');
-  return null;
+  if (name === 'zsh') return [path.join(env.ZDOTDIR || home, '.zshrc')];
+  if (name !== 'bash') return null;
+  const files = [path.join(home, '.bashrc')];
+  for (const f of BASH_LOGIN_FILES) {
+    const text = await readOrNull(path.join(home, f));
+    if (text === null) continue;
+    if (!mentionsBashrc(text)) files.push(path.join(home, f));
+    return files;
+  }
+  if (platform === 'darwin') files.push(path.join(home, '.bash_profile'));
+  return files;
+}
+
+/** Every file setup might have written to, for --remove. */
+function allRcFiles(home: string, env: Env): string[] {
+  const zsh = [...new Set([path.join(env.ZDOTDIR || home, '.zshrc'), path.join(home, '.zshrc')])];
+  return [...zsh, path.join(home, '.bashrc'), ...BASH_LOGIN_FILES.map((f) => path.join(home, f))];
 }
 
 /** Comment written on the line above the source line. */
@@ -197,14 +233,16 @@ function collapseBlank(lines: string[], i: number): string[] {
   return lines;
 }
 
-async function readOrEmpty(file: string): Promise<string> {
+async function readOrNull(file: string): Promise<string | null> {
   try {
     return await readFile(file, 'utf8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw err;
   }
 }
+
+const readOrEmpty = async (file: string) => (await readOrNull(file)) ?? '';
 
 /** Write env.sh from config.json; returns true when its content changed. */
 export async function writeEnvScript(cfg: Config, env: Env = process.env): Promise<boolean> {
@@ -227,25 +265,24 @@ export async function refreshEnvScript(env: Env = process.env): Promise<boolean>
   }
 }
 
+export interface RcResult {
+  rc: string;
+  change: 'added' | 'migrated' | 'present';
+  /** redundant exports removed from this file */
+  removed: number;
+  /** lines that still set telemetry variables themselves, as "N: text" */
+  kept: string[];
+}
+
 export type SetupResult =
-  | {
-      kind: 'done';
-      rc: string;
-      envFile: string;
-      rcChange: 'added' | 'migrated' | 'present';
-      /** redundant exports removed from the rc */
-      removed: number;
-      /** port written to config.json this run */
-      savedPort?: number;
-      /** lines that still set telemetry variables themselves */
-      kept: string[];
-    }
+  | { kind: 'done'; envFile: string; files: RcResult[]; savedPort?: number }
   | { kind: 'unknown-shell'; envFile: string; line: string; exports: string; savedPort?: number };
 
 export async function setupTelemetry(opts: {
   shell?: string;
   home?: string;
   env?: Env;
+  platform?: NodeJS.Platform;
   /** port chosen explicitly for this run (--port / HIVEMON_OTLP_PORT); saved */
   port?: number;
 } = {}): Promise<SetupResult> {
@@ -253,14 +290,17 @@ export async function setupTelemetry(opts: {
   const home = opts.home ?? os.homedir();
   const file = envFile(env);
   const line = sourceLine(file, home);
-  const rc = rcFileFor(opts.shell ?? env.SHELL, home);
-  const before = rc ? await readOrEmpty(rc) : '';
-  const edit = rc ? installSourceLine(before, line) : null;
+  const rcs = (await rcFilesFor(opts.shell ?? env.SHELL, home, env, opts.platform)) ?? [];
+  const edits = await Promise.all(rcs.map(async (rc) => {
+    const before = await readOrEmpty(rc);
+    return { rc, before, edit: installSourceLine(before, line) };
+  }));
 
   // Port: explicit > config.json > the one an old rc export used (so removing
-  // that export doesn't silently move the endpoint) > default.
+  // that export doesn't quietly move the endpoint) > default.
   let cfg = loadConfig(env);
-  const migrated = edit?.oldPorts.length === 1 ? edit.oldPorts[0] : undefined;
+  const oldPorts = [...new Set(edits.flatMap((e) => e.edit.oldPorts))];
+  const migrated = oldPorts.length === 1 ? oldPorts[0] : undefined;
   const want = opts.port ?? cfg.otlpPort ?? migrated;
   let savedPort: number | undefined;
   if (want !== undefined && want !== (cfg.otlpPort ?? DEFAULT_OTLP_PORT)) {
@@ -270,30 +310,53 @@ export async function setupTelemetry(opts: {
   }
   await writeEnvScript(cfg, env);
 
-  if (!rc || !edit) return { kind: 'unknown-shell', envFile: file, line, exports: plainExports(cfg), savedPort };
-  // writeFile follows symlinks, so a dotfiles-managed ~/.zshrc stays a link.
-  if (edit.content !== before) await writeFile(rc, edit.content);
-  const rcChange = edit.present ? 'present' : edit.removed > 0 ? 'migrated' : 'added';
-  return { kind: 'done', rc, envFile: file, rcChange, removed: edit.removed, savedPort, kept: edit.kept };
+  if (edits.length === 0) return { kind: 'unknown-shell', envFile: file, line, exports: plainExports(cfg), savedPort };
+  const files: RcResult[] = [];
+  for (const { rc, before, edit } of edits) {
+    // writeFile follows symlinks, so a dotfiles-managed ~/.zshrc stays a link.
+    if (edit.content !== before) {
+      await mkdir(path.dirname(rc), { recursive: true });
+      await writeFile(rc, edit.content);
+    }
+    const change = edit.present ? 'present' : edit.removed > 0 ? 'migrated' : 'added';
+    files.push({ rc, change, removed: edit.removed, kept: edit.kept });
+  }
+  return { kind: 'done', envFile: file, files, savedPort };
 }
 
-export type RemoveResult = { rc: string | null; rcChanged: boolean; envRemoved: boolean };
+export type RemoveResult = { changed: string[]; envRemoved: boolean };
 
-export async function removeTelemetry(opts: { shell?: string; home?: string; env?: Env } = {}): Promise<RemoveResult> {
+/** Undo setup. Checks every file setup could have written to, whatever the
+ *  current shell, since only hivemon's own lines are ever removed. */
+export async function removeTelemetry(opts: { home?: string; env?: Env } = {}): Promise<RemoveResult> {
   const env = opts.env ?? process.env;
   const home = opts.home ?? os.homedir();
-  const rc = rcFileFor(opts.shell ?? env.SHELL, home);
-  let rcChanged = false;
-  if (rc) {
-    const before = await readOrEmpty(rc);
+  const changed: string[] = [];
+  for (const rc of allRcFiles(home, env)) {
+    const before = await readOrNull(rc);
+    if (before === null) continue;
     const r = removeSourceLine(before);
-    if (r.changed) await writeFile(rc, r.content);
-    rcChanged = r.changed;
+    if (!r.changed) continue;
+    await writeFile(rc, r.content);
+    changed.push(rc);
   }
   const file = envFile(env);
   const envRemoved = (await readOrEmpty(file)) !== '';
   await rm(file, { force: true });
-  return { rc, rcChanged, envRemoved };
+  return { changed, envRemoved };
+}
+
+function describeRc(f: RcResult): string {
+  const n = `${f.removed} old telemetry export line${f.removed === 1 ? '' : 's'}`;
+  const msg = {
+    added: `Added a line to ${f.rc} that loads it.`,
+    migrated: `Replaced ${n} in ${f.rc} with a line that loads it.`,
+    present: f.removed > 0 ? `${f.rc} already loads it. Removed ${n}.` : `${f.rc} already loads it.`,
+  }[f.change];
+  const kept = f.kept.length === 0 ? ''
+    : '\n  Left alone. These set telemetry variables to your own values, which win over env.sh:\n' +
+      f.kept.map((l) => `    ${f.rc}:${l}`).join('\n');
+  return `  ${msg}${kept}`;
 }
 
 export function describeSetup(r: SetupResult): string {
@@ -301,29 +364,20 @@ export function describeSetup(r: SetupResult): string {
   if (r.kind === 'unknown-shell') {
     return `✔ Wrote ${r.envFile}.${port}\n` +
       "Couldn't tell your shell from $SHELL (only zsh and bash are set up automatically).\n" +
-      'For a POSIX shell, add this line to its rc file:\n  ' + r.line + '\n' +
+      'For a POSIX shell, add these lines to its rc file:\n' + r.line + '\n' +
       'Otherwise set these in the environment you run claude from:\n' + r.exports;
   }
-  const n = `${r.removed} old telemetry export line${r.removed === 1 ? '' : 's'}`;
-  const rcMsg = {
-    added: `Added a line to ${r.rc} that loads it.`,
-    migrated: `Replaced ${n} in ${r.rc} with a line that loads it.`,
-    present: r.removed > 0 ? `${r.rc} already loads it; removed ${n}.` : `${r.rc} already loads it.`,
-  }[r.rcChange];
-  const reload = r.rcChange === 'present' && r.removed === 0 ? ''
-    : '\n  Open a new shell (or `source` it), then run claude — its sessions light up the Agents tile.';
-  const kept = r.kept.length === 0 ? ''
-    : `\n  Left alone — these set telemetry variables to your own values, which win over env.sh:\n` +
-      r.kept.map((l) => `    ${r.rc}:${l}`).join('\n');
-  return `✔ Telemetry exports are in ${r.envFile} (hivemon keeps it up to date).\n  ${rcMsg}${port}${reload}${kept}`;
+  const changed = r.files.some((f) => f.change !== 'present' || f.removed > 0);
+  const reload = changed
+    ? '\n  Open a new shell (or `source` it), then run claude. Its sessions light up the Agents tile.'
+    : '';
+  return `✔ Telemetry exports are in ${r.envFile} (hivemon keeps it up to date).\n` +
+    r.files.map(describeRc).join('\n') + port + reload;
 }
 
 export function describeRemove(r: RemoveResult): string {
-  if (!r.rcChanged && !r.envRemoved) return 'hivemon telemetry was not set up; nothing changed.';
-  const parts: string[] = [];
-  if (r.rcChanged) parts.push(`removed the hivemon line from ${r.rc}`);
-  if (r.envRemoved) parts.push('deleted env.sh');
-  const msg = parts.join(' and ');
-  return `✔ ${msg[0].toUpperCase()}${msg.slice(1)}. Open a new shell for it to take effect.` +
-    (r.rc ? '' : '\n  (Unknown shell: remove the env.sh line from your rc yourself.)');
+  if (r.changed.length === 0 && !r.envRemoved) return 'hivemon telemetry was not set up. Nothing changed.';
+  const lines = r.changed.map((rc) => `  Removed the hivemon lines from ${rc}.`);
+  if (r.envRemoved) lines.push('  Deleted env.sh.');
+  return '✔ Removed hivemon telemetry.\n' + lines.join('\n') + '\n  Open a new shell for it to take effect.';
 }

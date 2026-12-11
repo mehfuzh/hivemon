@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
-  envScript, installSourceLine, rcFileFor, refreshEnvScript, removeSourceLine, removeTelemetry,
+  envScript, installSourceLine, rcFilesFor, refreshEnvScript, removeSourceLine, removeTelemetry,
   setupTelemetry, sourceLine,
 } from '../src/lib/setup.js';
 import { loadConfig, otlpPort } from '../src/lib/config.js';
@@ -25,11 +25,29 @@ const LEGACY_090 = [
   '',
 ].join('\n');
 
-test('rcFileFor picks .zshrc / .bashrc from $SHELL, null otherwise', () => {
-  assert.equal(rcFileFor('/bin/zsh', '/h'), path.join('/h', '.zshrc'));
-  assert.equal(rcFileFor('/opt/homebrew/bin/bash', '/h'), path.join('/h', '.bashrc'));
-  assert.equal(rcFileFor('/usr/bin/fish', '/h'), null);
-  assert.equal(rcFileFor(undefined, '/h'), null);
+test('rcFilesFor: zsh uses ZDOTDIR, other shells are not set up', async () => {
+  const home = await tmpHome();
+  assert.deepEqual(await rcFilesFor('/bin/zsh', home, {}), [path.join(home, '.zshrc')]);
+  assert.deepEqual(await rcFilesFor('/bin/zsh', home, { ZDOTDIR: '/z' }), ['/z/.zshrc']);
+  assert.equal(await rcFilesFor('/usr/bin/fish', home, {}), null);
+  assert.equal(await rcFilesFor(undefined, home, {}), null);
+});
+
+test('rcFilesFor: bash gets .bashrc plus the login file bash reads', async () => {
+  const bashrc = (h: string) => path.join(h, '.bashrc');
+  let home = await tmpHome();
+  // nothing yet: macOS needs a .bash_profile, Linux terminals read .bashrc
+  assert.deepEqual(await rcFilesFor('/bin/bash', home, {}, 'darwin'), [bashrc(home), path.join(home, '.bash_profile')]);
+  assert.deepEqual(await rcFilesFor('/bin/bash', home, {}, 'linux'), [bashrc(home)]);
+  // only .profile: use it, never create a .bash_profile that would hide it
+  await writeFile(path.join(home, '.profile'), 'export EDITOR=vi\n');
+  assert.deepEqual(await rcFilesFor('/bin/bash', home, {}, 'darwin'), [bashrc(home), path.join(home, '.profile')]);
+  // .bash_profile wins over .profile, and is skipped when it loads .bashrc
+  await writeFile(path.join(home, '.bash_profile'), '[ -f ~/.bashrc ] && . ~/.bashrc\n');
+  assert.deepEqual(await rcFilesFor('/bin/bash', home, {}, 'darwin'), [bashrc(home)]);
+  home = await tmpHome();
+  await writeFile(path.join(home, '.bash_login'), 'export A=1\n');
+  assert.deepEqual(await rcFilesFor('/bin/bash', home, {}, 'linux'), [bashrc(home), path.join(home, '.bash_login')]);
 });
 
 test('sourceLine writes paths under home as $HOME and guards with if', () => {
@@ -133,11 +151,11 @@ test('setup writes env.sh and the rc line, and is idempotent', async () => {
   await writeFile(rc, 'alias ll="ls -l"\n');
   const r = await setupTelemetry({ shell: '/bin/zsh', home, env });
   assert.equal(r.kind, 'done');
-  assert.ok(r.kind === 'done' && r.rcChange === 'added' && r.savedPort === undefined);
+  assert.ok(r.kind === 'done' && r.files[0].change === 'added' && r.savedPort === undefined);
   assert.equal(await readFile(path.join(home, '.config/hivemon/env.sh'), 'utf8'), envScript());
   assert.equal(await exists(path.join(home, '.config/hivemon/config.json')), false, 'defaults are not saved');
   const r2 = await setupTelemetry({ shell: '/bin/zsh', home, env });
-  assert.ok(r2.kind === 'done' && r2.rcChange === 'present');
+  assert.ok(r2.kind === 'done' && r2.files[0].change === 'present');
   const content = await readFile(rc, 'utf8');
   assert.equal(content.split('hivemon/env.sh').length - 1, 2, 'one line, path quoted twice');
 });
@@ -159,7 +177,7 @@ test('setup carries a custom port from a removed rc export into config.json', as
   const rc = path.join(home, '.zshrc');
   await writeFile(rc, 'export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:5555\n');
   const r = await setupTelemetry({ shell: '/bin/zsh', home, env });
-  assert.ok(r.kind === 'done' && r.rcChange === 'migrated' && r.removed === 1 && r.savedPort === 5555);
+  assert.ok(r.kind === 'done' && r.files[0].change === 'migrated' && r.files[0].removed === 1 && r.savedPort === 5555);
   assert.deepEqual(loadConfig(env), { otlpPort: 5555 });
   assert.ok((await readFile(path.join(home, '.config/hivemon/env.sh'), 'utf8')).includes('127.0.0.1:5555'));
 });
@@ -191,8 +209,32 @@ test('remove undoes setup', async () => {
   const rc = path.join(home, '.zshrc');
   await writeFile(rc, 'alias ll="ls -l"\n');
   await setupTelemetry({ shell: '/bin/zsh', home, env });
-  assert.deepEqual(await removeTelemetry({ shell: '/bin/zsh', home, env }), { rc, rcChanged: true, envRemoved: true });
+  assert.deepEqual(await removeTelemetry({ home, env }), { changed: [rc], envRemoved: true });
   assert.equal(await readFile(rc, 'utf8'), 'alias ll="ls -l"\n');
   assert.equal(await exists(path.join(home, '.config/hivemon/env.sh')), false);
-  assert.deepEqual(await removeTelemetry({ shell: '/bin/zsh', home, env }), { rc, rcChanged: false, envRemoved: false });
+  assert.deepEqual(await removeTelemetry({ home, env }), { changed: [], envRemoved: false });
+});
+
+test('setup on macOS bash writes .bashrc and .bash_profile, and remove cleans both', async () => {
+  const home = await tmpHome();
+  const env = envFor(home);
+  const r = await setupTelemetry({ shell: '/bin/bash', home, env, platform: 'darwin' });
+  assert.ok(r.kind === 'done');
+  assert.deepEqual(r.files.map((f) => [path.basename(f.rc), f.change]), [['.bashrc', 'added'], ['.bash_profile', 'added']]);
+  for (const f of ['.bashrc', '.bash_profile']) {
+    assert.ok((await readFile(path.join(home, f), 'utf8')).includes('hivemon/env.sh'), f);
+  }
+  const out = execFileSync('bash', ['-lc', 'echo $CLAUDE_CODE_ENABLE_TELEMETRY'], { env: { HOME: home, PATH: '/usr/bin:/bin' } });
+  assert.equal(out.toString().trim(), '1', 'a bash login shell picks it up');
+  const rm = await removeTelemetry({ home, env });
+  assert.deepEqual(rm.changed.map((f) => path.basename(f)).sort(), ['.bash_profile', '.bashrc']);
+});
+
+test('setup writes $ZDOTDIR/.zshrc, creating the folder if needed', async () => {
+  const home = await tmpHome();
+  const zdot = path.join(home, '.config/zsh');
+  const r = await setupTelemetry({ shell: '/bin/zsh', home, env: { ...envFor(home), ZDOTDIR: zdot } });
+  assert.ok(r.kind === 'done' && r.files[0].rc === path.join(zdot, '.zshrc'));
+  assert.ok(await exists(path.join(zdot, '.zshrc')));
+  assert.equal(await exists(path.join(home, '.zshrc')), false);
 });

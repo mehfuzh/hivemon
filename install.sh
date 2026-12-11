@@ -170,16 +170,14 @@ esac
 # keeps env.sh current itself, so upgrades never need to touch the rc again.
 
 setup_telemetry() {
-  local rc hivemon="$prefix/bin/hivemon"
-  case "${SHELL:-}" in
-    */zsh)  rc="$HOME/.zshrc" ;;
-    */bash) rc="$HOME/.bashrc" ;;
-    *)      rc="" ;;
-  esac
+  local hivemon="$prefix/bin/hivemon"
+  # Files `hivemon setup` may have written to (see rcFilesFor in setup.ts).
+  local rcs="${ZDOTDIR:-$HOME}/.zshrc $HOME/.zshrc $HOME/.bashrc $HOME/.bash_profile $HOME/.bash_login $HOME/.profile"
 
   # Already opted in (env.sh line, or the inline block from <= 0.9.0): re-run
   # setup without asking, which refreshes env.sh and migrates an old block.
-  if [ -n "$rc" ] && [ -f "$rc" ] && grep -qE 'hivemon/env\.sh|^# hivemon agents tile' "$rc"; then
+  # shellcheck disable=SC2086
+  if grep -qsE 'hivemon/env\.sh|^# hivemon agents tile' $rcs; then
     echo "Agents tile: telemetry already enabled — refreshing it…"
     "$hivemon" setup
     return 0

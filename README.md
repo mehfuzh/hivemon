@@ -132,7 +132,9 @@ remove with `brew uninstall hivemon`, sanity-check with
 `brew test mehfuzh/tap/hivemon`.
 For the optional Claude Code telemetry, run `hivemon setup` once after
 installing. It writes the exports to `~/.config/hivemon/env.sh` and adds one
-line to your `~/.zshrc`/`~/.bashrc` that loads it, removing any older
+line to your `~/.zshrc`/`~/.bashrc` that loads it. zsh uses `$ZDOTDIR` when
+set. bash also gets the line in `~/.bash_profile` (or whichever login file
+bash reads), since macOS terminals start login shells. Setup removes any older
 copies of the same exports from the rc (ones set to other values stay, and
 are listed). hivemon keeps `env.sh` up to date itself when you upgrade, so
 the rc line never changes. Pick another
