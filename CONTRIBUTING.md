@@ -47,7 +47,7 @@ npm run dev        # run the TUI from source (needs a real terminal ≥ 80×24)
    - Add tests for any new logic in `src/lib/` or new tile behaviour.
 3. **Manual TUI check** (real terminal ≥ 80×24), per the README checklist:
    tiles update ~1/s, `space` pauses/resumes, resize reflows the layout,
-   `Tab` + arrows move tiles, `q`/`Esc` quits cleanly.
+   `Tab` + arrows move tiles, `Esc` deselects, `q` quits cleanly.
 4. If your change affects the UI, regenerate the screenshot:
    ```sh
    npm run screenshot

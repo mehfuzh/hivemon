@@ -233,7 +233,8 @@ semantic slot (`ok`, `warn`, `crit`, `rx`, `tx`, `brand`, or a tile name) and
 `ATOP_OPENCODE_PORT`/`QTOP_OPENCODE_PORT` — still work as fallbacks.)
 
 ## Keys
-- `q` / `Esc` / `Ctrl+C` — quit
+- `q` / `Ctrl+C` — quit
+- `Esc` — deselect the selected tile (never quits)
 - `space` — pause/resume sampling
 - `t` — switch mode (auto ↔ color)
 - `a` — re-sync the monochrome palette to the terminal's background
@@ -323,7 +324,7 @@ Manual test of the TUI (needs a real terminal at least 80×24):
 5. Resize the terminal — layout should reflow; below 80×24 a warning is shown
 6. `Tab` cycles the selected tile (white border); arrow keys swap it with its
    neighbour; moving back restores the original arrangement
-7. `q` or `Esc` quits cleanly
+7. `Esc` deselects the tile; `q` quits cleanly
 
 ## Screenshot
   The README image (`docs/screenshot.png`) is generated from real system

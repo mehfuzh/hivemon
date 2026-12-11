@@ -298,7 +298,9 @@ export function App({ mode = 'color', background = 'dark' }: AppProps) {
       return;
     }
     if (input === 'u') { setUsageOpen(true); return; }
-    if (input === 'q' || key.escape) exit();
+    if (input === 'q') exit();
+    // Esc backs out (clears the tile selection), it never quits
+    if (key.escape) { setTiles((t) => ({ ...t, sel: -1 })); return; }
     if (input === ' ') setPaused((p) => !p);
     if (input === 't') setThemeName((n) => nextTheme(n));
     if (input === 'a') void detectBackground().then((b) => { setBg(b); setThemeName('auto'); });
