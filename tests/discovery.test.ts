@@ -14,6 +14,21 @@ test('discoverAgents lists running claude processes as idle sessions', () => {
   assert.equal(sessions.get('pid:100')!.state, 'idle');
 });
 
+test('discoverAgents labels gemini and antigravity, and skips the Antigravity IDE', () => {
+  const sessions = new Map<string, AgentSession>();
+  discoverAgents(sessions, [
+    { pid: 1, name: 'node', command: 'node /usr/local/bin/gemini' },
+    // real si shape: bare command, exe directory in `path` (Homebrew cask)
+    { pid: 2, name: 'antigravity', command: 'antigravity', params: '',
+      path: '/opt/homebrew/Caskroom/antigravity-cli/1.5.29,4984632496750592' },
+    { pid: 3, name: 'Antigravity', command: 'Antigravity', params: '',
+      path: '/Applications/Antigravity.app/Contents/MacOS' },
+  ], 1000);
+  assert.equal(sessions.get('pid:1')!.kind, 'gemini');
+  assert.equal(sessions.get('pid:2')!.kind, 'antigravity');
+  assert.equal(sessions.get('pid:3'), undefined);
+});
+
 test('discoverAgents labels docent and opencode by their own kind', () => {
   const sessions = new Map<string, AgentSession>();
   discoverAgents(sessions, [
