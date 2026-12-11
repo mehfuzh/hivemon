@@ -165,31 +165,21 @@ esac
 
 # --- Agents tile: opt-in Claude Code telemetry -------------------------------
 # hivemon's Agents tile shows live Claude Code sessions when the shell exports
-# OTLP pointed at hivemon's loopback receiver. Ask once; append to the shell rc.
-
-telemetry_block() {
-  cat <<'BLOCK'
-
-# hivemon agents tile — Claude Code OTLP telemetry → hivemon receiver
-export CLAUDE_CODE_ENABLE_TELEMETRY=1
-export DOCENT_ENABLE_TELEMETRY=1
-export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp
-export OTEL_EXPORTER_OTLP_PROTOCOL=http/json
-export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
-export OTEL_METRIC_EXPORT_INTERVAL=10000
-BLOCK
-}
+# OTLP pointed at hivemon's loopback receiver. Ask once; `hivemon setup` writes
+# ~/.config/hivemon/env.sh and one line in the rc that sources it. hivemon
+# keeps env.sh current itself, so upgrades never need to touch the rc again.
 
 setup_telemetry() {
-  local rc
-  case "${SHELL:-}" in
-    */zsh)  rc="$HOME/.zshrc" ;;
-    */bash) rc="$HOME/.bashrc" ;;
-    *)      rc="" ;;
-  esac
+  local hivemon="$prefix/bin/hivemon"
+  # Files `hivemon setup` may have written to (see rcFilesFor in setup.ts).
+  local rcs="${ZDOTDIR:-$HOME}/.zshrc $HOME/.zshrc $HOME/.bashrc $HOME/.bash_profile $HOME/.bash_login $HOME/.profile"
 
-  if [ -n "$rc" ] && [ -f "$rc" ] && grep -q 'CLAUDE_CODE_ENABLE_TELEMETRY' "$rc"; then
-    echo "Agents tile: telemetry already configured in $rc."
+  # Already opted in (env.sh line, or the inline block from <= 0.9.0): re-run
+  # setup without asking, which refreshes env.sh and migrates an old block.
+  # shellcheck disable=SC2086
+  if grep -qsE 'hivemon/env\.sh|^# hivemon agents tile' $rcs; then
+    echo "Agents tile: telemetry already enabled — refreshing it…"
+    "$hivemon" setup
     return 0
   fi
 
@@ -210,19 +200,12 @@ setup_telemetry() {
   case "$answer" in
     y|Y|yes|YES|Yes) ;;
     *)
-      echo "Skipped — enable it later; the Agents tile shows the exact exports."
+      echo "Skipped — enable it later with: hivemon setup"
       return 0
       ;;
   esac
 
-  if [ -z "$rc" ]; then
-    echo "Couldn't tell your shell from \$SHELL — add this to your shell rc yourself:"
-    telemetry_block
-    return 0
-  fi
-
-  telemetry_block >>"$rc"
-  echo "✔ Telemetry exports added to $rc — open a new shell (or: source $rc), then run claude."
+  "$hivemon" setup
 }
 
 setup_telemetry
