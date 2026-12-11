@@ -1,7 +1,8 @@
 import { readFile, rm, writeFile, mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { configDir, loadConfig, saveConfig, type Config } from './config.js';
+import { existsSync } from 'node:fs';
+import { configDir, loadConfig, loadConfigQuiet, saveConfig, type Config } from './config.js';
 import { DEFAULT_OTLP_PORT } from './otlp-server.js';
 
 /**
@@ -357,6 +358,14 @@ function describeRc(f: RcResult): string {
     : '\n  Left alone. These set telemetry variables to your own values, which win over env.sh:\n' +
       f.kept.map((l) => `    ${f.rc}:${l}`).join('\n');
   return `  ${msg}${kept}`;
+}
+
+/** What to add by hand when setup can't edit the rc. Once env.sh exists, that
+ *  is the line that loads it. Before that, the plain exports. */
+export function manualSetup(env: Env = process.env, home = os.homedir()): string {
+  const file = envFile(env);
+  if (existsSync(file)) return 'To finish by hand, add these lines to your shell rc:\n' + sourceLine(file, home);
+  return 'To set it up by hand, add these to your shell rc:\n' + plainExports(loadConfigQuiet(env));
 }
 
 export function describeSetup(r: SetupResult): string {

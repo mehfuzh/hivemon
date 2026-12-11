@@ -6,7 +6,7 @@ import { parseThemeRequest } from './lib/theme.js';
 import { detectBackground } from './lib/terminal.js';
 import { flickerFreeStdout } from './lib/paint.js';
 import {
-  describeRemove, describeSetup, plainExports, refreshEnvScript, removeTelemetry, setupTelemetry,
+  describeRemove, describeSetup, manualSetup, refreshEnvScript, removeTelemetry, setupTelemetry,
 } from './lib/setup.js';
 import { envOtlpPort, validPort } from './lib/config.js';
 import { VERSION } from './lib/version.js';
@@ -47,8 +47,9 @@ function portArg(rest: string[]): number | undefined | null {
 }
 
 async function setup(rest: string[]) {
+  const remove = rest.includes('--remove');
   try {
-    if (rest.includes('--remove')) {
+    if (remove) {
       console.log(describeRemove(await removeTelemetry()));
       return;
     }
@@ -61,7 +62,7 @@ async function setup(rest: string[]) {
     console.log(describeSetup(await setupTelemetry({ port: flag ?? envOtlpPort() })));
   } catch (err) {
     console.error(`hivemon setup: ${(err as Error).message}`);
-    console.error('To set it up by hand, add these to your shell rc:\n' + plainExports());
+    if (!remove) console.error(manualSetup());
     process.exitCode = 1;
   }
 }
