@@ -73,6 +73,61 @@ export const KNOWN_AGENTS = {
     slot: 'opencode',
     priced: false,
   },
+
+  // Process-only agents: listed and counted from the process table, with no
+  // telemetry yet. They share the Agents tile's colour until they get their own.
+  copilot: {
+    process: { name: 'copilot', helpers: [] },
+    telemetry: {
+      serviceName: 'copilot',
+      prefix: null,
+      gate: { kind: 'never', why: 'not read by hivemon yet' },
+    },
+    slot: 'agents',
+    priced: false,
+  },
+  codex: {
+    process: { name: 'codex', helpers: [] },
+    telemetry: {
+      serviceName: 'codex',
+      prefix: null,
+      gate: { kind: 'never', why: 'not read by hivemon yet' },
+    },
+    slot: 'agents',
+    priced: false,
+  },
+  gemini: {
+    process: { name: 'gemini', helpers: [] },
+    telemetry: {
+      serviceName: 'gemini',
+      prefix: null,
+      gate: { kind: 'never', why: 'not read by hivemon yet' },
+    },
+    slot: 'agents',
+    priced: false,
+  },
+  cursor: {
+    // The CLI agent. Plain `cursor` is the editor and must not match.
+    process: { name: 'cursor-agent', helpers: [] },
+    telemetry: {
+      serviceName: 'cursor-agent',
+      prefix: null,
+      gate: { kind: 'never', why: 'not read by hivemon yet' },
+    },
+    slot: 'agents',
+    priced: false,
+  },
+  antigravity: {
+    // Antigravity CLI. The `agy` command runs the `antigravity` binary.
+    process: { name: 'antigravity', helpers: [] },
+    telemetry: {
+      serviceName: 'antigravity',
+      prefix: null,
+      gate: { kind: 'never', why: 'not read by hivemon yet' },
+    },
+    slot: 'agents',
+    priced: false,
+  },
 } as const satisfies Record<string, KnownAgent>;
 
 export type AgentKind = keyof typeof KNOWN_AGENTS;

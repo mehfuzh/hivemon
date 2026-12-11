@@ -9,7 +9,7 @@ import { parseTelemetryEnv, telemetryReachesHivemon } from '../src/lib/agent-env
 import { COLOR_SLOTS } from '../src/lib/theme.js';
 
 test('the table lists the agents hivemon supports today', () => {
-  assert.deepEqual(AGENT_KINDS, ['claude', 'docent', 'opencode']);
+  assert.deepEqual(AGENT_KINDS, ['claude', 'docent', 'opencode', 'copilot', 'codex', 'gemini', 'cursor', 'antigravity']);
   assert.deepEqual(PRICED_KINDS, ['claude']);
   assert.deepEqual(ENABLE_VARS, ['CLAUDE_CODE_ENABLE_TELEMETRY', 'DOCENT_ENABLE_TELEMETRY']);
   assert.deepEqual(TELEMETRY_PREFIXES, ['claude_code.', 'docent.']);
@@ -53,4 +53,23 @@ test('each agent is gated on its own switch from the table', () => {
 test('telemetryHint lists every switch from the table', () => {
   const hint = telemetryHint(4318, false).join('\n');
   for (const v of ENABLE_VARS) assert.ok(hint.includes(`export ${v}=1`), v);
+});
+
+test('process-only agents are matched but never gated on telemetry', () => {
+  const kind = (name: string, command: string, params = '') => procKind({ pid: 1, name, command, params });
+  assert.equal(kind('copilot', 'copilot'), 'copilot');
+  assert.equal(kind('codex', '/opt/homebrew/bin/codex', '--full-auto'), 'codex');
+  assert.equal(kind('node', 'node', '/opt/homebrew/bin/gemini'), 'gemini');
+  // cursor-agent re-execs node with its own path as argv[0]
+  assert.equal(
+    kind('node', '/Users/x/.local/bin/cursor-agent', '--use-system-ca /Users/x/.local/share/cursor-agent/versions/1/index.js'),
+    'cursor',
+  );
+  // the Cursor editor and VS Code's Copilot language server are not agents
+  assert.equal(kind('Cursor', '/Applications/Cursor.app/Contents/MacOS/Cursor'), null);
+  assert.equal(kind('node', '/x/extensions/github.copilot-1.2/dist/copilot-language-server', '--stdio'), null);
+  for (const k of ['copilot', 'codex', 'gemini', 'cursor', 'antigravity'] as const) {
+    assert.equal(enableVar(k), null, k);
+    assert.equal(KNOWN_AGENTS[k].slot, 'agents', k);
+  }
 });
