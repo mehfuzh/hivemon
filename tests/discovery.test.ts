@@ -36,6 +36,15 @@ test('discoverAgents skips the claude browser bridge (--chrome-native-host)', ()
   assert.deepEqual([...sessions.keys()], ['pid:2']);
 });
 
+test('discoverAgents skips the Claude desktop app (process named "Claude")', () => {
+  const sessions = new Map<string, AgentSession>();
+  discoverAgents(sessions, [
+    { pid: 1, name: 'Claude', command: '/Applications/Claude.app/Contents/MacOS/Claude' },
+    { pid: 2, name: 'claude', command: '/Users/x/.local/bin/claude' },
+  ], 1000);
+  assert.deepEqual([...sessions.keys()], ['pid:2']);
+});
+
 test('discoverAgents sees the bridge flag in params (si truncates command)', () => {
   const sessions = new Map<string, AgentSession>();
   discoverAgents(sessions, [

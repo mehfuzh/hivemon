@@ -192,6 +192,9 @@ export interface AgentProc {
 export const procKind = (p: AgentProc): AgentKind | null => {
   const cmd = `${p.command ?? ''} ${p.params ?? ''}`.toLowerCase();
   if (cmd.includes('--chrome-native-host')) return null;
+  // desktop apps (Claude.app's main process is literally named "Claude") are
+  // not CLI agent sessions
+  if (cmd.includes('.app/contents/macos/')) return null;
   if (cmd.includes('__agent-serve') || /-m\s+smartloop\./.test(cmd)) return null;
   const name = p.name.toLowerCase();
   for (const kind of ['claude', 'docent', 'opencode'] as const) {
