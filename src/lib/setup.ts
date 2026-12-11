@@ -4,6 +4,7 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { configDir, loadConfig, loadConfigQuiet, saveConfig, type Config } from './config.js';
 import { DEFAULT_OTLP_PORT } from './otlp-server.js';
+import { ENABLE_VARS } from './known-agents.js';
 
 /**
  * `hivemon setup`: point `claude` (and docent) at hivemon's loopback OTLP
@@ -24,11 +25,13 @@ export type Env = NodeJS.ProcessEnv;
 
 export const envFile = (env: Env = process.env) => path.join(configDir(env), 'env.sh');
 
+/** Every agent's telemetry switch (gate 'env'), set to 1. */
+const enableVars = (): [string, string][] => ENABLE_VARS.map((v): [string, string] => [v, '1']);
+
 /** [name, value] pairs env.sh exports. */
 export function telemetryVars(port = DEFAULT_OTLP_PORT): [string, string][] {
   return [
-    ['CLAUDE_CODE_ENABLE_TELEMETRY', '1'],
-    ['DOCENT_ENABLE_TELEMETRY', '1'],
+    ...enableVars(),
     ['OTEL_METRICS_EXPORTER', 'otlp'],
     ['OTEL_LOGS_EXPORTER', 'otlp'],
     ['OTEL_EXPORTER_OTLP_PROTOCOL', 'http/json'],
@@ -127,8 +130,7 @@ const LOOPBACK_ENDPOINT = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d+)\/?$/;
 /** Variables env.sh owns, and the values it gives them. An rc export of one of
  *  these to the same value is redundant once env.sh is sourced. */
 const OWNED: Record<string, (v: string) => boolean> = {
-  CLAUDE_CODE_ENABLE_TELEMETRY: (v) => v === '1',
-  DOCENT_ENABLE_TELEMETRY: (v) => v === '1',
+  ...Object.fromEntries(enableVars().map(([k]) => [k, (v: string) => v === '1'])),
   OTEL_METRICS_EXPORTER: (v) => v === 'otlp',
   OTEL_LOGS_EXPORTER: (v) => v === 'otlp',
   OTEL_EXPORTER_OTLP_PROTOCOL: (v) => v === 'http/json',

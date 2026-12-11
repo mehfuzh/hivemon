@@ -6,6 +6,7 @@ import {
   type AgentSession,
 } from '../lib/agents.js';
 import { COLOR_THEME, resolveColor, type Theme } from '../lib/theme.js';
+import { ENABLE_VARS } from '../lib/known-agents.js';
 
 interface Props {
   width: number;
@@ -42,7 +43,8 @@ export function AgentsTile({ width, height, sessions, port, error = null, select
   // empty state: "waiting for data" once the shell has the env vars,
   // otherwise show how to turn telemetry on — never a blank tile
   if (!sessions.length) {
-    const configured = process.env.CLAUDE_CODE_ENABLE_TELEMETRY === '1';
+    // configured = any registry agent's telemetry switch is on in this shell
+    const configured = ENABLE_VARS.some((v) => process.env[v] === '1');
     const hint = error ? [error] : telemetryHint(port, configured);
     return (
       <Tile title={title} id="agents" num={num} theme={theme} width={width} height={height} selected={selected}>
