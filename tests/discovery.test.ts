@@ -39,10 +39,24 @@ test('discoverAgents skips the claude browser bridge (--chrome-native-host)', ()
 test('discoverAgents skips the Claude desktop app (process named "Claude")', () => {
   const sessions = new Map<string, AgentSession>();
   discoverAgents(sessions, [
-    { pid: 1, name: 'Claude', command: '/Applications/Claude.app/Contents/MacOS/Claude' },
-    { pid: 2, name: 'claude', command: '/Users/x/.local/bin/claude' },
+    // real si shape: app processes carry no path in `command`, only in `path`
+    { pid: 1, name: 'Claude', command: 'Claude', params: '',
+      path: '/Applications/Claude.app/Contents/MacOS' },
+    { pid: 2, name: 'claude', command: 'claude', params: '', path: '' },
   ], 1000);
   assert.deepEqual([...sessions.keys()], ['pid:2']);
+});
+
+test('discoverAgents skips the Claude desktop app even when si truncates the name', () => {
+  const sessions = new Map<string, AgentSession>();
+  discoverAgents(sessions, [
+    { pid: 1, name: 'Claude Helper', command: 'Claude', params: '',
+      path: '/Applications/Claude.app/Contents/MacOS' },
+    // the command check stays as a fallback for full-path commands
+    { pid: 2, name: 'claude', command: '/Applications/Claude.app/Contents/MacOS/Claude' },
+    { pid: 3, name: 'claude', command: '/Users/x/.local/bin/claude' },
+  ], 1000);
+  assert.deepEqual([...sessions.keys()], ['pid:3']);
 });
 
 test('discoverAgents sees the bridge flag in params (si truncates command)', () => {
