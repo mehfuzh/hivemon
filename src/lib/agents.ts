@@ -57,7 +57,7 @@ const sessionId = (attrs: Record<string, string>): string =>
 
 /** The name without its agent prefix (`token.usage`), or null when the name
  *  isn't one of ours. Docent mirrors Claude Code's names under its own
- *  prefix (`docent.token.usage`, …); prefixes live in known-agents.ts. */
+ *  prefix (`docent.token.usage`, …). The prefixes live in known-agents.ts. */
 export function telemetryName(name: string): string | null {
   const prefix = TELEMETRY_PREFIXES.find((p) => name.startsWith(p));
   return prefix ? name.slice(prefix.length) : null;
@@ -179,20 +179,26 @@ export interface AgentProc {
   command?: string;
   /** arguments — si truncates `command` on macOS, the flags live here */
   params?: string;
+  /** directory of the executable (`si`'s `path`). macOS app processes
+   *  report no path in `command`, so the .app check looks here. */
+  path?: string;
   parentPid?: number;
   /** process exports telemetry: its telemetry row represents it, not a pid row */
   exportsTelemetry?: boolean;
 }
 
-/** Which agent a process is, or null. Helper processes are not sessions
- *  (Claude's browser bridge, docent's serve daemon and module workers; the
- *  list is in known-agents.ts). */
+/** Which agent a process is, or null. Helper processes, such as Claude's
+ *  browser bridge and docent's serve daemon, are not sessions. The list is
+ *  in known-agents.ts. */
 export const procKind = (p: AgentProc): AgentKind | null => {
   const cmd = `${p.command ?? ''} ${p.params ?? ''}`.toLowerCase();
   if (isHelperProcess(cmd)) return null;
-  // desktop apps (Claude.app's main process is literally named "Claude") are
-  // not CLI agent sessions
-  if (cmd.includes('.app/contents/macos/')) return null;
+  // Desktop apps are not CLI agent sessions. Claude.app's main process is
+  // named "Claude", for example. si gives app processes a bare `command` and
+  // puts the app's directory in `path` ("…/Claude.app/Contents/MacOS", with
+  // no trailing slash), so both are checked.
+  const path = (p.path ?? '').toLowerCase();
+  if (path.includes('.app/contents/macos') || cmd.includes('.app/contents/macos/')) return null;
   const name = p.name.toLowerCase();
   for (const kind of AGENT_KINDS) {
     const want = KNOWN_AGENTS[kind].process.name;
