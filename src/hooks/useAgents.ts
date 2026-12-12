@@ -75,7 +75,7 @@ export function useAgents(paused = false): AgentsData {
         if (stopped || pausedRef.current) return;
         const procs = data.list.map((p) => ({
           pid: p.pid, parentPid: p.parentPid,
-          name: p.name, command: p.command, params: p.params,
+          name: p.name, command: p.command, params: p.params, path: p.path,
           exportsTelemetry: false,
         }));
         // only telemetry that reaches our receiver gets its own row; with the

@@ -1,14 +1,12 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import type { AgentKind } from './agents.js';
+import { ENABLE_VARS, enableVar, type AgentKind } from './known-agents.js';
 
 const execFileAsync = promisify(execFile);
 
 /** The environment variables that decide where an agent's telemetry goes. */
 const OTEL_VARS = [
-  'CLAUDE_CODE_ENABLE_TELEMETRY',
-  'DOCENT_ENABLE_TELEMETRY',
   'OTEL_METRICS_EXPORTER',
   'OTEL_LOGS_EXPORTER',
   'OTEL_EXPORTER_OTLP_PROTOCOL',
@@ -19,19 +17,10 @@ const OTEL_VARS = [
   'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT',
 ] as const;
 
-export type TelemetryEnv = Partial<Record<(typeof OTEL_VARS)[number], string>>;
+/** The OTEL_* variables, plus each agent's own switch (known-agents.ts). */
+export type TelemetryEnv = Partial<Record<(typeof OTEL_VARS)[number], string>> & Record<string, string | undefined>;
 
-/** The switch each agent kind checks before exporting anything, or null when
- *  its telemetry never stands in for its pid row. Docent follows Claude Code's
- *  convention under its own name. opencode has no switch: it exports its own
- *  internal logs and traces whenever OTEL_EXPORTER_OTLP_ENDPOINT is set, with
- *  no metrics and none of the event names hivemon reads, so no telemetry row
- *  ever replaces its pid row. */
-const ENABLE_VAR: Record<AgentKind, 'CLAUDE_CODE_ENABLE_TELEMETRY' | 'DOCENT_ENABLE_TELEMETRY' | null> = {
-  claude: 'CLAUDE_CODE_ENABLE_TELEMETRY',
-  docent: 'DOCENT_ENABLE_TELEMETRY',
-  opencode: null,
-};
+const ENV_VARS: readonly string[] = [...ENABLE_VARS, ...OTEL_VARS];
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0']);
 
@@ -61,7 +50,9 @@ function signalReaches(env: TelemetryEnv, signal: 'METRICS' | 'LOGS', port: numb
  *  alone it is not enough: without an exporter pointed at hivemon no telemetry
  *  row ever appears, and hiding the pid row would drop the session. */
 export function telemetryReachesHivemon(env: TelemetryEnv, port: number, kind: AgentKind): boolean {
-  const enable = ENABLE_VAR[kind];
+  // agents with gate 'never' have no switch, so their telemetry never stands
+  // in for the pid row (see known-agents.ts)
+  const enable = enableVar(kind);
   if (!enable || env[enable] !== '1') return false;
   return signalReaches(env, 'METRICS', port) || signalReaches(env, 'LOGS', port);
 }
@@ -70,7 +61,7 @@ export function telemetryReachesHivemon(env: TelemetryEnv, port: number, kind: A
  *  NUL-separated /proc/<pid>/environ. */
 export function parseTelemetryEnv(raw: string): TelemetryEnv {
   const env: TelemetryEnv = {};
-  for (const name of OTEL_VARS) {
+  for (const name of ENV_VARS) {
     const m = new RegExp(`(?:^|[\\s\\0])${name}=([^\\s\\0]*)`).exec(raw);
     if (m) env[name] = m[1];
   }
