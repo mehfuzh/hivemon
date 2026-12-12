@@ -1,0 +1,19 @@
+# hivemon
+
+> A btop-style tiled terminal monitor for macOS and Linux with a live Agents tile — every claude, opencode and docent session next to your CPU, GPU, memory, network, disk and processes.
+
+## Links
+
+- [Install instructions](https://hivemon.dev/#start): Homebrew and one-line install script.
+- [GitHub repository](https://github.com/mehfuzh/hivemon): source code, issues and releases.
+- [FAQ](https://hivemon.dev/#faq): common questions about agents, install and platforms.
+
+## Facts
+
+hivemon runs on macOS and Linux.
+
+Install with Homebrew: `brew install mehfuzh/tap/hivemon`.
+
+Without Homebrew, install with one line: `curl -fsSL https://hivemon.dev/install.sh | bash`. It installs Node.js with your package manager if it's missing.
+
+The Agents tile supports three coding agents: claude, opencode and docent. It shows each session's state (working, blocked, idle), model, tokens and cost, and rolls up fleet totals — session count, blocked count, total cost, and commits/PRs created — in the tile title.
