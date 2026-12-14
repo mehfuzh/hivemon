@@ -6,6 +6,11 @@ import {
   type AgentSession,
 } from '../lib/agents.js';
 import { COLOR_THEME, resolveColor, type Theme } from '../lib/theme.js';
+import { AGENT_KINDS, ENABLE_VARS } from '../lib/known-agents.js';
+
+// The AGENT column fits the longest kind name in the registry, so every
+// row's later columns line up with the header as the table grows.
+const kindW = Math.max(...AGENT_KINDS.map((k) => k.length));
 
 interface Props {
   width: number;
@@ -42,7 +47,8 @@ export function AgentsTile({ width, height, sessions, port, error = null, select
   // empty state: "waiting for data" once the shell has the env vars,
   // otherwise show how to turn telemetry on — never a blank tile
   if (!sessions.length) {
-    const configured = process.env.CLAUDE_CODE_ENABLE_TELEMETRY === '1';
+    // configured = any registry agent's telemetry switch is on in this shell
+    const configured = ENABLE_VARS.some((v) => process.env[v] === '1');
     const hint = error ? [error] : telemetryHint(port, configured);
     return (
       <Tile title={title} id="agents" num={num} theme={theme} width={width} height={height} selected={selected}>
@@ -63,10 +69,12 @@ export function AgentsTile({ width, height, sessions, port, error = null, select
   // no separate session hive: each row already leads with its own hexagon
   // marker (filled working, hollow idle), so the rows themselves are the
   // hive — a second row of lone hexagons above them just duplicated it
-  // glyph(2) + kind(8) + id(9) + state(8) + tokens(7) fixed; model gets the
-  // rest, capped (cost column removed — claude transcripts rarely record it)
-  const modelW = Math.max(6, Math.min(32, inner - 36));
-  const header = '  ' + 'AGENT'.padEnd(8) + ' ' + 'SESSION'.padEnd(9) + 'MODEL'.padEnd(modelW) + ' ' + 'STATE'.padEnd(8) + 'TOKENS'.padStart(7);
+  // glyph(2) + kind(kindW) + id(9) + state(8) + tokens(7) plus the two
+  // separator spaces are fixed, so the model column takes what is left,
+  // capped. The cost column was removed because claude transcripts rarely
+  // record it.
+  const modelW = Math.max(6, Math.min(32, inner - (28 + kindW)));
+  const header = '  ' + 'AGENT'.padEnd(kindW) + ' ' + 'SESSION'.padEnd(9) + 'MODEL'.padEnd(modelW) + ' ' + 'STATE'.padEnd(8) + 'TOKENS'.padStart(7);
 
   return (
     <Tile title={title} id="agents" num={num} theme={theme} width={width} height={height} selected={selected}>
@@ -79,7 +87,7 @@ export function AgentsTile({ width, height, sessions, port, error = null, select
           return (
         <Text key={s.id} wrap="truncate-end" inverse={isCursor} bold={isCursor}>
           <Text color={resolveColor(theme, s.state === 'working' ? KIND_SLOT[s.kind] : STATE_SLOT[s.state])}>{STATE_GLYPH[s.state]}</Text>{' '}
-          <Text color={resolveColor(theme, KIND_SLOT[s.kind])}>{s.kind.padEnd(8)}</Text>{' '}
+          <Text color={resolveColor(theme, KIND_SLOT[s.kind])}>{s.kind.padEnd(kindW)}</Text>{' '}
           {shortId(s.id).padEnd(9)}
             {model.padEnd(modelW)}{' '}
           <Text color={resolveColor(theme, STATE_SLOT[s.state])}>{s.state.padEnd(8)}</Text>

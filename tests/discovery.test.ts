@@ -14,6 +14,21 @@ test('discoverAgents lists running claude processes as idle sessions', () => {
   assert.equal(sessions.get('pid:100')!.state, 'idle');
 });
 
+test('discoverAgents labels gemini and antigravity, and skips the Antigravity IDE', () => {
+  const sessions = new Map<string, AgentSession>();
+  discoverAgents(sessions, [
+    { pid: 1, name: 'node', command: 'node /usr/local/bin/gemini' },
+    // real si shape: bare command, exe directory in `path` (Homebrew cask)
+    { pid: 2, name: 'antigravity', command: 'antigravity', params: '',
+      path: '/opt/homebrew/Caskroom/antigravity-cli/1.5.29,4984632496750592' },
+    { pid: 3, name: 'Antigravity', command: 'Antigravity', params: '',
+      path: '/Applications/Antigravity.app/Contents/MacOS' },
+  ], 1000);
+  assert.equal(sessions.get('pid:1')!.kind, 'gemini');
+  assert.equal(sessions.get('pid:2')!.kind, 'antigravity');
+  assert.equal(sessions.get('pid:3'), undefined);
+});
+
 test('discoverAgents labels docent and opencode by their own kind', () => {
   const sessions = new Map<string, AgentSession>();
   discoverAgents(sessions, [
@@ -39,10 +54,24 @@ test('discoverAgents skips the claude browser bridge (--chrome-native-host)', ()
 test('discoverAgents skips the Claude desktop app (process named "Claude")', () => {
   const sessions = new Map<string, AgentSession>();
   discoverAgents(sessions, [
-    { pid: 1, name: 'Claude', command: '/Applications/Claude.app/Contents/MacOS/Claude' },
-    { pid: 2, name: 'claude', command: '/Users/x/.local/bin/claude' },
+    // real si shape: app processes carry no path in `command`, only in `path`
+    { pid: 1, name: 'Claude', command: 'Claude', params: '',
+      path: '/Applications/Claude.app/Contents/MacOS' },
+    { pid: 2, name: 'claude', command: 'claude', params: '', path: '' },
   ], 1000);
   assert.deepEqual([...sessions.keys()], ['pid:2']);
+});
+
+test('discoverAgents skips the Claude desktop app even when si truncates the name', () => {
+  const sessions = new Map<string, AgentSession>();
+  discoverAgents(sessions, [
+    { pid: 1, name: 'Claude Helper', command: 'Claude', params: '',
+      path: '/Applications/Claude.app/Contents/MacOS' },
+    // the command check stays as a fallback for full-path commands
+    { pid: 2, name: 'claude', command: '/Applications/Claude.app/Contents/MacOS/Claude' },
+    { pid: 3, name: 'claude', command: '/Users/x/.local/bin/claude' },
+  ], 1000);
+  assert.deepEqual([...sessions.keys()], ['pid:3']);
 });
 
 test('discoverAgents sees the bridge flag in params (si truncates command)', () => {
