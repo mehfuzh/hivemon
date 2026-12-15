@@ -59,9 +59,9 @@ async function main() {
     },
     {
       id: '9d07e5b2-1c4a', kind: 'docent', model: 'claude-sonnet-5-5',
-      state: 'idle', tokens: 96_100, cost: 0.62, cwd: process.cwd(),
-      startedAt: now - 65 * 60_000, lastActivityAt: now - 90_000, lastEvent: 'api_request',
-      commits: 0, prs: 0,
+      state: 'blocked', tokens: 96_100, cost: 0.62, cwd: process.cwd(),
+      startedAt: now - 65 * 60_000, lastActivityAt: now - 3_000, lastEvent: 'agent_state',
+      commits: 0, prs: 0, detail: 'approval', stateAt: now - 3_000,
     },
     {
       id: '5c1e88a0-7f2d', kind: 'claude', model: 'claude-fable-5-2',
