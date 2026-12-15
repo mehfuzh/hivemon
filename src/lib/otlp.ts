@@ -78,7 +78,7 @@ const num = (v: string | number | undefined): number => {
 const OTLP_AGGREGATION_CUMULATIVE = 2;
 
 /** event names Claude Code reports bare in `event.name` */
-const BARE_EVENTS = new Set(['user_prompt', 'api_request', 'api_error', 'tool_result', 'tool_decision']);
+const BARE_EVENTS = new Set(['user_prompt', 'api_request', 'api_error', 'tool_result', 'tool_decision', 'agent_state', 'session_end']);
 
 /** Parse an ExportMetricsServiceRequest body into flat metric points. */
 export function parseMetrics(body: unknown): MetricPoint[] {
