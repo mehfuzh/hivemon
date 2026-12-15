@@ -29,14 +29,14 @@ const session = (kind: AgentSession['kind'], id: string): AgentSession => ({
 const reporting = (id: string, state: AgentSession['state'], detail: string | null): AgentSession =>
   ({ ...session('docent', id), state, detail, stateAt: 1 });
 
-/** The tile's last frame for `sessions` in a 68-wide tile, as plain text. */
-async function tileText(sessions: AgentSession[]): Promise<string> {
+/** The tile's last frame for `sessions` in a `width`-wide tile, as plain text. */
+async function tileText(sessions: AgentSession[], width = 68): Promise<string> {
   const stdout = new Capture();
   const stdin = new PassThrough() as PassThrough & { isTTY: boolean; setRawMode: () => void };
   stdin.isTTY = false;
   stdin.setRawMode = () => {};
   const app = render(
-    React.createElement(AgentsTile, { width: 68, height: 8, port: 4318, theme: MONO_THEME, sessions }),
+    React.createElement(AgentsTile, { width, height: 8, port: 4318, theme: MONO_THEME, sessions }),
     { stdout: stdout as never, stdin: stdin as never, debug: true, exitOnCtrlC: false, patchConsole: false }
   );
   await new Promise((r) => setTimeout(r, 200));
@@ -61,6 +61,15 @@ test('the columns stay put as a reporting agent\'s state changes', async () => {
   assert.equal(await header('server:attachments', 'working'), ready);
   // quit, the row stays as wide until it's gone
   assert.equal(await header(null, 'done'), ready);
+});
+
+test('in a narrow tile STATE shrinks before TOKENS is cut', async () => {
+  const docent = { ...reporting('cli-1', 'working', 'thinking'), tokens: 53_800 };
+  const text = await tileText([docent], 54);
+  assert.ok(text.includes('TOKENS'), text);
+  assert.ok(text.includes('53.8k'), text);
+  // the label is cut to fit, not lost
+  assert.ok(text.includes('working'), text);
 });
 
 test('the AGENT column fits every kind, so SESSION lines up with the header', async () => {

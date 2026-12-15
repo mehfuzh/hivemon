@@ -76,9 +76,11 @@ export function AgentsTile({ width, height, sessions, port, error = null, select
   // state, so docent's longest (working·attachments, blocked·turn_failed)
   // fit whole. The width follows which agents are listed, not the labels
   // shown, so the columns stay put as an agent's state changes or the
-  // list scrolls.
+  // list scrolls. In a narrow tile, once MODEL is down to its 6, STATE
+  // gives up columns (down to 8) before TOKENS is cut off.
   const labels = rows.map(stateLabel);
-  const stateW = sessions.some((s) => s.stateAt != null) ? 20 : 8;
+  const reporting = sessions.some((s) => s.stateAt != null);
+  const stateW = reporting ? Math.max(8, Math.min(20, inner - (20 + kindW + 6))) : 8;
   const modelW = Math.max(6, Math.min(32, inner - (20 + kindW + stateW)));
   const header = '  ' + 'AGENT'.padEnd(kindW) + ' ' + 'SESSION'.padEnd(9) + 'MODEL'.padEnd(modelW) + ' ' + 'STATE'.padEnd(stateW) + 'TOKENS'.padStart(7);
 
