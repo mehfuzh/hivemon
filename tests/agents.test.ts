@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseLogs, parseMetrics } from '../src/lib/otlp.js';
 import {
-  DONE_AFTER_MS, IDLE_AFTER_MS, PRUNE_AFTER_MS,
+  DONE_AFTER_MS, IDLE_AFTER_MS, PRUNE_AFTER_MS, STALE_AFTER_MS,
   KIND_SLOT,
-  agentsRollup, applyEvents, applyMetrics, fmtCost, fmtTokens, sessionHive, shortId, shortModel, sortSessions, telemetryHint, tickStates,
+  agentsRollup, applyEvents, applyMetrics, fmtCost, fmtTokens, sessionHive, shortId, shortModel, sortSessions, stateLabel, telemetryHint, tickStates,
   type AgentSession,
 } from '../src/lib/agents.js';
 import { COLOR_THEME, LIGHT_COLOR_THEME, MONO_THEME, slotColor } from '../src/lib/theme.js';
@@ -287,6 +287,80 @@ test('docent.* metrics and events are counted like claude_code.* ones', () => {
   applyEvents(sessions, ev('user_prompt', 3000));
   assert.equal(s.state, 'working');
   assert.equal(s.lastEvent, 'user_prompt');
+});
+
+const docentEvent = (name: string, t: number, extra: Record<string, string> = {}) => parseLogs({
+  resourceLogs: [{
+    resource: { attributes: [{ key: 'service.name', value: { stringValue: 'docent' } }] },
+    scopeLogs: [{
+      logRecords: [{
+        timeUnixNano: String(t * 1e6),
+        body: { stringValue: `docent.${name}` },
+        attributes: Object.entries({ 'event.name': name, 'session.id': 'd1', ...extra })
+          .map(([key, v]) => ({ key, value: { stringValue: v } })),
+      }],
+    }],
+  }],
+});
+
+test('docent agent_state sets the state and what it is about', () => {
+  const sessions = new Map<string, AgentSession>();
+  applyEvents(sessions, docentEvent('agent_state', 1000, { state: 'blocked', reason: 'approval', tool_name: 'bash' }));
+  const s = sessions.get('d1')!;
+  assert.equal(s.state, 'blocked');
+  assert.equal(s.detail, 'approval');
+  assert.equal(stateLabel(s), 'blocked·approval');
+  applyEvents(sessions, docentEvent('agent_state', 2000, { state: 'working', reason: 'tool:bash' }));
+  assert.equal(stateLabel(s), 'working·bash');
+  // a server step shows by its name, as a tool does
+  assert.equal(stateLabel({ state: 'working', detail: 'server:attachments' }), 'working·attachments');
+  // error is shown as blocked, since it waits on the user
+  applyEvents(sessions, docentEvent('agent_state', 3000, { state: 'error', reason: 'turn_failed' }));
+  assert.equal(stateLabel(s), 'blocked·turn_failed');
+  // an older report arriving late doesn't win
+  applyEvents(sessions, docentEvent('agent_state', 2500, { state: 'working', reason: 'streaming' }));
+  assert.equal(stateLabel(s), 'blocked·turn_failed');
+});
+
+test('a reported state is not second-guessed by other events or silence', () => {
+  const sessions = new Map<string, AgentSession>();
+  applyEvents(sessions, docentEvent('agent_state', 1000, { state: 'blocked', reason: 'approval' }));
+  const s = sessions.get('d1')!;
+  // tool_result would mean working for an agent that doesn't report its state
+  applyEvents(sessions, docentEvent('tool_result', 1500));
+  assert.equal(s.state, 'blocked');
+  assert.equal(s.lastEvent, 'tool_result');
+  applyMetrics(sessions, [{ name: 'docent.token.usage', value: 5, cumulative: false, attrs: { 'session.id': 'd1' } }], new Map(), 1600);
+  assert.equal(s.state, 'blocked');
+
+  // a long tool run stays working past the 30s idle decay while repeats arrive
+  applyEvents(sessions, docentEvent('agent_state', 2000, { state: 'working', reason: 'tool:bash' }));
+  applyEvents(sessions, docentEvent('agent_state', 2000 + IDLE_AFTER_MS, { state: 'working', reason: 'tool:bash' }));
+  tickStates(sessions, 2000 + IDLE_AFTER_MS + 10_000);
+  assert.equal(stateLabel(s), 'working·bash');
+});
+
+test('a reported state goes stale when its repeats stop, then ends normally', () => {
+  const sessions = new Map<string, AgentSession>();
+  applyEvents(sessions, docentEvent('agent_state', 1000, { state: 'working', reason: 'streaming' }));
+  const s = sessions.get('d1')!;
+  tickStates(sessions, 1000 + STALE_AFTER_MS - 1);
+  assert.equal(s.state, 'working');
+  tickStates(sessions, 1000 + STALE_AFTER_MS + 1);
+  assert.equal(stateLabel(s), 'idle·stale');
+  tickStates(sessions, 1000 + DONE_AFTER_MS + 1);
+  assert.equal(s.state, 'done');
+});
+
+test('docent session_end marks the session done', () => {
+  const sessions = new Map<string, AgentSession>();
+  applyEvents(sessions, docentEvent('agent_state', 1000, { state: 'idle', reason: 'turn_done' }));
+  applyEvents(sessions, docentEvent('session_end', 2000, { reason: 'quit' }));
+  const s = sessions.get('d1')!;
+  assert.equal(s.state, 'done');
+  assert.equal(stateLabel(s), 'done');
+  tickStates(sessions, 2000 + STALE_AFTER_MS + 1);
+  assert.equal(s.state, 'done');
 });
 
 test('names from other agents are still ignored', () => {

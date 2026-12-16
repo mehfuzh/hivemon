@@ -43,6 +43,13 @@ export interface AgentSession {
    *  transcripts). When set, usage history is stored from these buckets
    *  (idempotent) instead of from tokens/cost deltas. */
   usage?: { key: string; buckets: import('./claude.js').UsageBucket[] };
+  /** what the state is about, from the agent's own report (`approval`,
+   *  `tool:bash`, `streaming`, …), shown next to the state */
+  detail?: string | null;
+  /** time (ms) of the last `agent_state` event. Set once an agent reports
+   *  its own state: from then on that report wins over the guesses made
+   *  from other events and from silence. */
+  stateAt?: number;
 }
 
 /** no signal for this long → idle (events export every ~5s by default) */
@@ -51,6 +58,9 @@ export const IDLE_AFTER_MS = 30_000;
 export const DONE_AFTER_MS = 10 * 60_000;
 /** drop sessions with no signal for this long */
 export const PRUNE_AFTER_MS = 60 * 60_000;
+/** an agent that reports its own state repeats it every 15s; after three
+ *  missed repeats the report is stale (the agent was killed or hung) */
+export const STALE_AFTER_MS = 45_000;
 
 const sessionId = (attrs: Record<string, string>): string =>
   attrs['session.id'] || attrs['ccr.session.id'] || 'unknown';
@@ -101,7 +111,7 @@ export function applyMetrics(
     }
     if (p.attrs['model']) s.model = p.attrs['model'];
     s.lastActivityAt = Math.max(s.lastActivityAt, nowMs);
-    if (s.state === 'idle' || s.state === 'done') s.state = 'working';
+    if (s.stateAt == null && (s.state === 'idle' || s.state === 'done')) s.state = 'working';
   }
 }
 
@@ -115,6 +125,29 @@ export function applyEvents(sessions: Map<string, AgentSession>, events: EventRe
     s.lastActivityAt = Math.max(s.lastActivityAt, e.timeMs);
     s.lastEvent = name;
     if (e.attrs['model']) s.model = e.attrs['model'];
+    if (name === 'agent_state') {
+      // the agent's own word on its state: working, blocked, idle or error
+      if (e.timeMs < (s.stateAt ?? 0)) continue; // an older report arriving late
+      s.stateAt = e.timeMs;
+      const state = e.attrs['state'];
+      const reason = e.attrs['reason'] || null;
+      if (state === 'error') {
+        s.state = 'blocked';
+        s.detail = reason ?? 'error';
+      } else if (state === 'working' || state === 'blocked' || state === 'idle') {
+        s.state = state;
+        s.detail = reason;
+      }
+      continue;
+    }
+    if (name === 'session_end') {
+      s.state = 'done';
+      s.detail = null;
+      s.stateAt = Math.max(s.stateAt ?? 0, e.timeMs);
+      continue;
+    }
+    // an agent that reports its own state isn't second-guessed from its other events
+    if (s.stateAt != null) continue;
     switch (name) {
       case 'user_prompt':
       case 'api_request':
@@ -167,7 +200,16 @@ export function tickStates(sessions: Map<string, AgentSession>, nowMs = Date.now
       sessions.delete(id);
       continue;
     }
-    if (s.state === 'working' && quiet > IDLE_AFTER_MS) s.state = 'idle';
+    if (s.stateAt != null) {
+      // a reported state holds while its repeats keep coming, however long
+      // the turn, the tool run or the approval wait takes
+      if (s.state !== 'done' && s.detail !== 'stale' && nowMs - s.stateAt > STALE_AFTER_MS) {
+        s.state = 'idle';
+        s.detail = 'stale';
+      }
+    } else if (s.state === 'working' && quiet > IDLE_AFTER_MS) {
+      s.state = 'idle';
+    }
     if (s.state === 'idle' && quiet > DONE_AFTER_MS) s.state = 'done';
   }
 }
@@ -274,6 +316,15 @@ export function sortSessions(sessions: Map<string, AgentSession>): AgentSession[
   return [...sessions.values()].sort(
     (a, b) => rank[a.state] - rank[b.state] || b.lastActivityAt - a.lastActivityAt
   );
+}
+
+/** The STATE column text: the state, plus what it's about when the agent
+ *  says (`blocked·approval`, `working·bash`). The `tool:` and `server:`
+ *  prefixes are dropped, since the tool or step name says enough
+ *  (`working·index` for docent's `server:index`). */
+export function stateLabel(s: Pick<AgentSession, 'state' | 'detail'>): string {
+  if (!s.detail) return s.state;
+  return `${s.state}·${s.detail.replace(/^(tool|server):/, '')}`;
 }
 
 /** Status glyph per state — hive markers, so the rows speak the same
