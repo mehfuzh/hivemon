@@ -12,10 +12,10 @@ import { execFile } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { readdir, readlink, stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
-import { homedir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { IDLE_AFTER_MS, type AgentSession, type AgentState } from './agents.js';
+import { agentHome } from './known-agents.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -147,7 +147,7 @@ export async function readTranscript(file: string, nowMs = Date.now()): Promise<
 
 /** Claude's projects dir (honours CLAUDE_CONFIG_DIR like claude itself). */
 export const projectsDir = (env: NodeJS.ProcessEnv = process.env): string =>
-  path.join(env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude'), 'projects');
+  path.join(agentHome('claude', env)!, 'projects');
 
 /** Project-dir names claude uses for a cwd: slashes → dashes (older) or
  *  every non-alphanumeric → dashes (newer). Try both. */

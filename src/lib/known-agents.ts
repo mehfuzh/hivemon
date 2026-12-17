@@ -5,6 +5,8 @@
  * the compiler points at every place that still needs a case for it (theme
  * colours, for example). Pure data and small lookups, no I/O.
  */
+import os from 'node:os';
+import path from 'node:path';
 import type { ColorSlot } from './theme.js';
 
 /** How an agent decides whether to export OpenTelemetry. */
@@ -13,6 +15,19 @@ export type TelemetryGate =
   | { kind: 'env'; enableVar: string }
   /** never reaches hivemon as a session row, so its process row always stays */
   | { kind: 'never'; why: string };
+
+/** Where an agent keeps its own data, read without any setup. */
+export interface LocalData {
+  /** home dir: `env` overrides it when set and non-empty; otherwise `dir` under the user's home.
+   *  `sub` is appended to the env value (for XDG-style vars such as XDG_DATA_HOME). */
+  home: { env: string | null; sub?: string; dir: string };
+  /** session data under home, and its shape */
+  sessions: { path: string; format: 'jsonl' | 'json' | 'sqlite' };
+  /** how a running process is matched to its session */
+  match: 'pid-file' | 'pid-lock' | 'cwd';
+  /** whether "waiting on the user" can be read without setup */
+  blocked: 'reported' | 'guessed' | 'unknown';
+}
 
 export interface KnownAgent {
   process: {
@@ -35,6 +50,8 @@ export interface KnownAgent {
   /** reports a cost per session (docent keeps pricing inside its framework,
    *  opencode sends none) */
   priced: boolean;
+  /** its own session data on disk, or null when it has none */
+  local: LocalData | null;
 }
 
 export const KNOWN_AGENTS = {
@@ -47,6 +64,13 @@ export const KNOWN_AGENTS = {
     },
     slot: 'claude',
     priced: true,
+    // match: sessions/<pid>.json names the session
+    local: {
+      home: { env: 'CLAUDE_CONFIG_DIR', dir: '.claude' },
+      sessions: { path: 'projects', format: 'jsonl' },
+      match: 'pid-file',
+      blocked: 'guessed',
+    },
   },
   docent: {
     // `docent agent serve` daemon and its python module workers
@@ -58,6 +82,8 @@ export const KNOWN_AGENTS = {
     },
     slot: 'docent',
     priced: false,
+    // no local data: its state arrives through telemetry
+    local: null,
   },
   opencode: {
     process: { name: 'opencode', helpers: [] },
@@ -72,6 +98,12 @@ export const KNOWN_AGENTS = {
     },
     slot: 'opencode',
     priced: false,
+    local: {
+      home: { env: 'XDG_DATA_HOME', sub: 'opencode', dir: '.local/share/opencode' },
+      sessions: { path: 'opencode.db', format: 'sqlite' },
+      match: 'cwd',
+      blocked: 'guessed',
+    },
   },
 
   // Process-only agents: listed and counted from the process table, with no
@@ -85,6 +117,13 @@ export const KNOWN_AGENTS = {
     },
     slot: 'agents',
     priced: false,
+    // match: session-state/<id>/inuse.<pid>.lock
+    local: {
+      home: { env: 'COPILOT_HOME', dir: '.copilot' },
+      sessions: { path: 'session-state', format: 'jsonl' },
+      match: 'pid-lock',
+      blocked: 'reported',
+    },
   },
   codex: {
     // `codex app-server` daemon outlives the TUI and is re-parented to pid 1
@@ -96,6 +135,13 @@ export const KNOWN_AGENTS = {
     },
     slot: 'agents',
     priced: false,
+    // match: newest thread for the process's cwd
+    local: {
+      home: { env: 'CODEX_HOME', dir: '.codex' },
+      sessions: { path: 'sessions', format: 'jsonl' },
+      match: 'cwd',
+      blocked: 'guessed',
+    },
   },
   gemini: {
     process: { name: 'gemini', helpers: [] },
@@ -106,6 +152,12 @@ export const KNOWN_AGENTS = {
     },
     slot: 'agents',
     priced: false,
+    local: {
+      home: { env: null, dir: '.gemini' },
+      sessions: { path: 'tmp', format: 'json' },
+      match: 'cwd',
+      blocked: 'unknown',
+    },
   },
   cursor: {
     // The CLI agent. Plain `cursor` is the editor and must not match.
@@ -117,6 +169,12 @@ export const KNOWN_AGENTS = {
     },
     slot: 'agents',
     priced: false,
+    local: {
+      home: { env: null, dir: '.cursor' },
+      sessions: { path: 'projects', format: 'jsonl' },
+      match: 'cwd',
+      blocked: 'unknown',
+    },
   },
   antigravity: {
     // Antigravity CLI. The `agy` command runs the `antigravity` binary.
@@ -128,6 +186,12 @@ export const KNOWN_AGENTS = {
     },
     slot: 'agents',
     priced: false,
+    local: {
+      home: { env: null, dir: '.gemini/antigravity-cli' },
+      sessions: { path: 'conversation_summaries.db', format: 'sqlite' },
+      match: 'cwd',
+      blocked: 'unknown',
+    },
   },
 } as const satisfies Record<string, KnownAgent>;
 
@@ -168,3 +232,13 @@ export function isHelperProcess(lowerCommand: string): boolean {
 
 /** Kinds that report a cost. */
 export const PRICED_KINDS: readonly AgentKind[] = AGENT_KINDS.filter((k) => KNOWN_AGENTS[k].priced);
+
+/** The agent's data home: its env override when set (plus `sub`), else `dir` under `home`.
+ *  Null for agents with no local data. */
+export function agentHome(kind: AgentKind, env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string | null {
+  const local: LocalData | null = KNOWN_AGENTS[kind].local;
+  if (!local) return null;
+  const override = local.home.env ? env[local.home.env]?.trim() : '';
+  if (override) return local.home.sub ? path.join(override, local.home.sub) : override;
+  return path.join(home, local.home.dir);
+}
