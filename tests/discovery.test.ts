@@ -51,6 +51,30 @@ test('discoverAgents skips the claude browser bridge (--chrome-native-host)', ()
   assert.deepEqual([...sessions.keys()], ['pid:2']);
 });
 
+test('discoverAgents skips the codex app-server daemon, keeping only the TUI', () => {
+  const sessions = new Map<string, AgentSession>();
+  discoverAgents(sessions, [
+    { pid: 1, name: 'codex', parentPid: 1,
+      command: '/Users/x/.codex/packages/app-server-daemon/releases/0.178.0-aarch64-apple-darwin/bin/codex app-server --listen unix:// --analytics-default-enabled --managed-daemon' },
+    { pid: 2, name: 'codex', parentPid: 1,
+      command: '/Users/x/.codex/packages/app-server-daemon/releases/0.178.0-aarch64-apple-darwin/bin/codex app-server daemon pid-update-loop' },
+    { pid: 3, name: 'codex', command: 'codex' },
+  ], 1000);
+  assert.deepEqual([...sessions.keys()], ['pid:3']);
+  assert.equal(sessions.get('pid:3')?.kind, 'codex');
+});
+
+test('discoverAgents produces no rows when only the codex daemon is running', () => {
+  const sessions = new Map<string, AgentSession>();
+  discoverAgents(sessions, [
+    { pid: 1, name: 'codex', parentPid: 1,
+      command: '/Users/x/.codex/packages/app-server-daemon/releases/0.178.0-aarch64-apple-darwin/bin/codex app-server --listen unix:// --analytics-default-enabled --managed-daemon' },
+    { pid: 2, name: 'codex', parentPid: 1,
+      command: '/Users/x/.codex/packages/app-server-daemon/releases/0.178.0-aarch64-apple-darwin/bin/codex app-server daemon pid-update-loop' },
+  ], 1000);
+  assert.deepEqual([...sessions.keys()], []);
+});
+
 test('discoverAgents skips the Claude desktop app (process named "Claude")', () => {
   const sessions = new Map<string, AgentSession>();
   discoverAgents(sessions, [

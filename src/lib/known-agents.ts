@@ -87,7 +87,8 @@ export const KNOWN_AGENTS = {
     priced: false,
   },
   codex: {
-    process: { name: 'codex', helpers: [] },
+    // `codex app-server` daemon outlives the TUI and is re-parented to pid 1
+    process: { name: 'codex', helpers: [/\sapp-server(\s|$)/] },
     telemetry: {
       serviceName: 'codex',
       prefix: null,

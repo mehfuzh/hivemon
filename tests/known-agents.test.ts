@@ -40,6 +40,16 @@ test('helper processes come from the table', () => {
   assert.equal(procKind({ pid: 1, name: 'node', command: '/opt/bin/opencode', params: '' }), 'opencode');
 });
 
+test('codex app-server daemon processes are helpers, not sessions', () => {
+  const daemon = '/Users/x/.codex/packages/app-server-daemon/releases/0.178.0-aarch64-apple-darwin/bin/codex app-server --listen unix:// --analytics-default-enabled --managed-daemon';
+  const loop = '/Users/x/.codex/packages/app-server-daemon/releases/0.178.0-aarch64-apple-darwin/bin/codex app-server daemon pid-update-loop';
+  assert.ok(isHelperProcess(daemon.toLowerCase()));
+  assert.ok(isHelperProcess(loop.toLowerCase()));
+  assert.equal(procKind({ pid: 1, name: 'codex', command: daemon }), null);
+  assert.equal(procKind({ pid: 1, name: 'codex', command: loop }), null);
+  assert.equal(procKind({ pid: 1, name: 'codex', command: 'codex' }), 'codex');
+});
+
 test('each agent is gated on its own switch from the table', () => {
   const env = parseTelemetryEnv(
     'docent DOCENT_ENABLE_TELEMETRY=1 OTEL_METRICS_EXPORTER=otlp OTEL_EXPORTER_OTLP_PROTOCOL=http/json'
