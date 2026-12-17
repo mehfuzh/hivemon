@@ -492,7 +492,7 @@ export function telemetryHint(
     'no telemetry data yet — run `hivemon setup`, or in the shell you run claude from:',
     ...ENABLE_VARS.map((v) => `export ${v}=1`),
     'export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp',
-    'export OTEL_EXPORTER_OTLP_PROTOCOL=http/json',
+    'export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf',
     `export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:${port}`,
     'export OTEL_METRIC_EXPORT_INTERVAL=10000',
   ];
