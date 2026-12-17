@@ -118,7 +118,7 @@ display modes (auto, color).
   export DOCENT_ENABLE_TELEMETRY=1
   export ANTIGRAVITY_ENABLE_TELEMETRY=1
   export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp
-  export OTEL_EXPORTER_OTLP_PROTOCOL=http/json
+  export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
   export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
   export OTEL_METRIC_EXPORT_INTERVAL=10000   # faster metric updates
   export OTEL_LOGS_EXPORT_INTERVAL=1000      # faster event updates
@@ -132,8 +132,9 @@ display modes (auto, color).
   `~/.gemini/config/hooks.json` that runs `hivemon hook antigravity` to
   POST lifecycle `agent_state` events and cumulative transcript token totals
   to the same loopback receiver. `hivemon setup --remove` removes it.
-  Other agents that export OTLP over `http/json` with `session.id`
-  attributes can join the same tile in a later release.
+  hivemon's receiver accepts OTLP over `http/protobuf` (the snippet's
+  default) or `http/json`. Both reach the same tile. Other agents that
+  export OTLP with `session.id` attributes can join in a later release.
 
 Tiles are movable: `Tab` selects a tile (white border, ◆ marker) and the arrow
 keys swap it with the neighbouring tile in that direction. The slot sizes stay

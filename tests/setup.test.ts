@@ -186,7 +186,7 @@ test('setup carries a custom port from a removed rc export into config.json', as
   assert.ok((await readFile(path.join(home, '.config/hivemon/env.sh'), 'utf8')).includes('127.0.0.1:5555'));
 });
 
-test('setup keeps an existing http/json environment on the working protocol', async () => {
+test('setup migrates an existing http/json rc export to http/protobuf', async () => {
   const home = await tmpHome();
   const env = envFor(home);
   const rc = path.join(home, '.zshrc');
