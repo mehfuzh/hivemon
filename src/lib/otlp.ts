@@ -1,8 +1,9 @@
 /**
- * Minimal OTLP/JSON decoding — just enough of the OTLP HTTP+JSON schema
+ * Minimal OTLP/JSON decoding — just enough of the OTLP http/json schema
  * (opentelemetry-proto) to read Claude Code's metrics and events.
- * Claude Code supports `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, so hivemon
- * needs no protobuf dependency and no external collector.
+ * Claude Code supports `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, and
+ * http/protobuf is decoded in otlp-protobuf.ts into these same shapes.
+ * hivemon needs no protobuf dependency and no external collector.
  */
 import { KNOWN_AGENTS, kindForService } from './known-agents.js';
 
