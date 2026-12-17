@@ -10,6 +10,7 @@ import {
 } from './lib/setup.js';
 import { envOtlpPort, validPort } from './lib/config.js';
 import { VERSION } from './lib/version.js';
+import { soundSetting } from './lib/alert.js';
 
 const args = process.argv.slice(2);
 
@@ -21,7 +22,7 @@ if (args.includes('--version') || args.includes('-v')) {
 if (args.includes('--help') || args.includes('-h')) {
   console.log(`hivemon v${VERSION} — an agentic process monitor
 
- Usage: hivemon [--theme=auto|color]   (or HIVEMON_THEME=… )
+ Usage: hivemon [--theme=auto|color] [--no-sound]   (or HIVEMON_THEME=… )
         hivemon setup [--port N]   write ~/.config/hivemon/env.sh (Claude Code
                     telemetry exports) and load it from ~/.zshrc / ~/.bashrc
         hivemon setup --remove     undo that
@@ -32,6 +33,10 @@ if (args.includes('--help') || args.includes('-h')) {
         background, so its own tint (sepia, …) shows through.
  Keys:  q quit · space pause · t theme · a re-sync background · tab select · ←↑↓→ move
         u usage over time (24h / 7d / 30d) from a local SQLite history
+ Sound: the terminal bell rings when an agent becomes blocked (waiting on
+        you); --no-sound or HIVEMON_SOUND=0 turns it off. On macOS,
+        HIVEMON_SOUND=Glass (or Ping, Submarine, … or a file path) plays that
+        sound instead.
  History: ~/.local/share/hivemon/usage.db (HIVEMON_DB to move it,
         HIVEMON_HISTORY=0 to turn it off). Needs Node 22.5+; off otherwise.
 Needs a real terminal of at least 80×24.`);
@@ -82,6 +87,6 @@ async function main() {
   const mode = parseThemeRequest(args, process.env.HIVEMON_THEME ?? process.env.ATOP_THEME ?? process.env.QTOP_THEME);
   void refreshEnvScript();
   const bg = await detectBackground();
-  render(<App mode={mode} background={bg} />, { stdout: flickerFreeStdout(process.stdout) });
+  render(<App mode={mode} background={bg} sound={soundSetting(args)} />, { stdout: flickerFreeStdout(process.stdout) });
 }
 

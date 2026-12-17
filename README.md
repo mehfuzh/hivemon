@@ -68,6 +68,12 @@ display modes (auto, color).
   cost and commits/PRs created (`Agents · 2 sessions · 1 blocked · $2.46 ·
   2 commits · 1 PR`). Cost shows only when non-zero; commits/PRs come from
   Claude Code telemetry (`claude_code.commit.count` / `pull_request.count`).
+  When an agent becomes blocked, hivemon rings the terminal bell (at most once
+  every 3 s), so you hear it while you work in another window. Your terminal's
+  bell setting decides the sound; `--no-sound` or `HIVEMON_SOUND=0` turns it off.
+  On macOS, `HIVEMON_SOUND=Glass` plays that system sound instead (any name in
+  `/System/Library/Sounds`, such as `Ping` or `Submarine`, or a path to a sound
+  file). Elsewhere, or if the sound isn't found, it falls back to the bell.
   Model names are compacted to fit (`claude-sonnet-4-5-20250929` →
   `sonnet-4.5`); only genuinely long names get an ellipsis.
      Each known tool gets its own colour in color mode — claude in its brand orange,
