@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import os from 'node:os';
 import { Box, Text, useApp, useInput } from 'ink';
 import { useStats, type History } from './hooks/useStats.js';
@@ -16,6 +16,7 @@ import { useAgents } from './hooks/useAgents.js';
 import { useUsage } from './hooks/useUsage.js';
 import { UsageView } from './components/UsageView.js';
 import { USAGE_RANGES, type DayQuarters, type UsageRange } from './lib/usage-db.js';
+import { BELL, checkBell, initialBellState } from './lib/alert.js';
 import { agentCursorIndex, stepAgentCursor, type AgentSession } from './lib/agents.js';
 import { fmtUptime } from './lib/format.js';
 import { DEFAULT_LAYOUT, moveTile, cycleSelection, stackHeights, toggleTile, type StackItem, type TileId, type TileState, type Dir } from './lib/layout.js';
@@ -211,9 +212,11 @@ export interface AppProps {
   mode?: ThemeName;
   /** detected terminal background; auto mode adapts its slots to it */
   background?: Background;
+  /** ring the terminal bell when an agent becomes blocked */
+  sound?: boolean;
 }
 
-export function App({ mode = 'color', background = 'dark' }: AppProps) {
+export function App({ mode = 'color', background = 'dark', sound = true }: AppProps) {
   const { exit } = useApp();
   const { sample, meta, hist, paused, setPaused } = useStats(1000);
   const { sessions: agents, port: agentsPort, error: agentsError } = useAgents(paused);
@@ -236,6 +239,14 @@ export function App({ mode = 'color', background = 'dark' }: AppProps) {
   const [usageOpen, setUsageOpen] = useState(false);
   const [usageRange, setUsageRange] = useState<UsageRange>('24h');
   const usage = useUsage(agents, sample, paused, usageOpen, usageRange);
+
+  // ring the bell when an agent newly needs you (blocked)
+  const bell = useRef(initialBellState());
+  useEffect(() => {
+    const { state, ring } = checkBell(bell.current, agents, Date.now());
+    bell.current = state;
+    if (ring && sound && !paused) process.stdout.write(BELL);
+  }, [agents, sound, paused]);
 
   useEffect(() => {
     const id = setTimeout(() => setSplash(false), 1200);
