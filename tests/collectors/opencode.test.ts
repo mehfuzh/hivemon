@@ -4,8 +4,8 @@ import http from 'node:http';
 import {
   DEFAULT_OPENCODE_PORT,
   applyOpencodeStatus, fetchOpencodeStatus, opencodePort, stateFromStatus,
-} from '../src/lib/opencode.js';
-import type { AgentSession } from '../src/lib/agents.js';
+} from '../../src/lib/collectors/opencode.js';
+import type { AgentSession } from '../../src/lib/agents.js';
 
 test('opencodePort: --port flag (space or =), env override wins, default 4096', () => {
   assert.equal(opencodePort('opencode', {}), DEFAULT_OPENCODE_PORT);

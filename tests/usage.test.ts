@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTranscript } from '../src/lib/claude.js';
+import { parseTranscript } from '../src/lib/collectors/claude.js';
 import type { AgentSession } from '../src/lib/agents.js';
 import { barChart } from '../src/lib/graph.js';
 import {

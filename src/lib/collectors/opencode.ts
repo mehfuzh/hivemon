@@ -8,7 +8,7 @@
  * Newer builds may gate routes behind auth (401) — then the row stays
  * idle-only, exactly like discovery. Parsing is pure; one small fetch.
  */
-import type { AgentSession, AgentState } from './agents.js';
+import type { AgentSession, AgentState } from '../agents.js';
 
 export const DEFAULT_OPENCODE_PORT = 4096;
 

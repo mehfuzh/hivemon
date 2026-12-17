@@ -42,7 +42,7 @@ export interface AgentSession {
   /** timestamped usage read from the session's own record (Claude
    *  transcripts). When set, usage history is stored from these buckets
    *  (idempotent) instead of from tokens/cost deltas. */
-  usage?: { key: string; buckets: import('./claude.js').UsageBucket[] };
+  usage?: { key: string; buckets: import('./collectors/base.js').UsageBucket[] };
   /** what the state is about, from the agent's own report (`approval`,
    *  `tool:bash`, `streaming`, …), shown next to the state */
   detail?: string | null;

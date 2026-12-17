@@ -8,16 +8,13 @@
  * we tail the transcript of each discovered claude process into its `pid:`
  * row. Parsing is pure; the I/O helpers are small and best-effort.
  */
-import { execFile } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { readdir, readlink, stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { IDLE_AFTER_MS, type AgentSession, type AgentState } from './agents.js';
-import { agentHome } from './known-agents.js';
-
-const execFileAsync = promisify(execFile);
+import { IDLE_AFTER_MS, type AgentSession, type AgentState } from '../agents.js';
+import { agentHome } from '../known-agents.js';
+import { MINUTE_MS, processCwd, type UsageBucket } from './base.js';
 
 export interface ClaudeSnapshot {
   state: AgentState;
@@ -33,16 +30,6 @@ export interface ClaudeSnapshot {
    *  fetchClaudeSnapshot — keys the usage history across restarts */
   key?: string;
 }
-
-/** Tokens and cost one model used in one minute (bucket = minute start, ms). */
-export interface UsageBucket {
-  bucket: number;
-  model: string | null;
-  tokens: number;
-  cost: number;
-}
-
-export const MINUTE_MS = 60_000;
 
 const num = (v: unknown): number =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
@@ -153,20 +140,6 @@ export const projectsDir = (env: NodeJS.ProcessEnv = process.env): string =>
  *  every non-alphanumeric → dashes (newer). Try both. */
 export const mungedDirs = (cwd: string): string[] =>
   [...new Set([cwd.replace(/\//g, '-'), cwd.replace(/[^a-zA-Z0-9]/g, '-')])];
-
-/** Working directory of a live process: lsof on macOS, /proc on Linux. */
-export async function processCwd(pid: number): Promise<string | null> {
-  try {
-    if (process.platform === 'darwin') {
-      const { stdout } = await execFileAsync('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn']);
-      const line = stdout.split('\n').find((l) => l.startsWith('n'));
-      return line ? line.slice(1) : null;
-    }
-    return await readlink(`/proc/${pid}/cwd`);
-  } catch {
-    return null;
-  }
-}
 
 /** Newest .jsonl transcript in the project dirs for this cwd, or null. */
 export async function findTranscript(cwd: string, dir = projectsDir()): Promise<string | null> {

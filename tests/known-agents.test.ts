@@ -7,7 +7,7 @@ import {
 import { KIND_SLOT, procKind, telemetryHint } from '../src/lib/agents.js';
 import { parseTelemetryEnv, telemetryReachesHivemon } from '../src/lib/agent-env.js';
 import { COLOR_SLOTS } from '../src/lib/theme.js';
-import { projectsDir } from '../src/lib/claude.js';
+import { projectsDir } from '../src/lib/collectors/claude.js';
 
 test('the table lists the agents hivemon supports today', () => {
   assert.deepEqual(AGENT_KINDS, ['claude', 'docent', 'opencode', 'copilot', 'codex', 'gemini', 'cursor', 'antigravity']);

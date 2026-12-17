@@ -7,10 +7,10 @@ import {
 import { agentExportsTelemetry } from '../lib/agent-env.js';
 import {
   applyClaudeSnapshot, fetchClaudeSnapshot, type TranscriptCacheEntry,
-} from '../lib/claude.js';
+} from '../lib/collectors/claude.js';
 import {
   applyOpencodeStatus, fetchOpencodeStatus, opencodePort,
-} from '../lib/opencode.js';
+} from '../lib/collectors/opencode.js';
 import { DEFAULT_OTLP_PORT, startOtlpServer } from '../lib/otlp-server.js';
 import { otlpPort } from '../lib/config.js';
 

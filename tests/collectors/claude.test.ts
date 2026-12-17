@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   applyClaudeSnapshot, findTranscript, mungedDirs, parseTranscript,
-} from '../src/lib/claude.js';
-import type { AgentSession } from '../src/lib/agents.js';
+} from '../../src/lib/collectors/claude.js';
+import type { AgentSession } from '../../src/lib/agents.js';
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
 const at = (secAgo: number) => new Date(NOW - secAgo * 1000).toISOString();
