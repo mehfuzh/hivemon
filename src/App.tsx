@@ -16,7 +16,7 @@ import { useAgents } from './hooks/useAgents.js';
 import { useUsage } from './hooks/useUsage.js';
 import { UsageView } from './components/UsageView.js';
 import { USAGE_RANGES, type DayQuarters, type UsageRange } from './lib/usage-db.js';
-import { BELL, checkBell, initialBellState } from './lib/alert.js';
+import { checkBell, initialBellState, playSound, type Sound } from './lib/alert.js';
 import { agentCursorIndex, stepAgentCursor, type AgentSession } from './lib/agents.js';
 import { fmtUptime } from './lib/format.js';
 import { DEFAULT_LAYOUT, moveTile, cycleSelection, stackHeights, toggleTile, type StackItem, type TileId, type TileState, type Dir } from './lib/layout.js';
@@ -212,11 +212,11 @@ export interface AppProps {
   mode?: ThemeName;
   /** detected terminal background; auto mode adapts its slots to it */
   background?: Background;
-  /** ring the terminal bell when an agent becomes blocked */
-  sound?: boolean;
+  /** what plays when an agent becomes blocked */
+  sound?: Sound;
 }
 
-export function App({ mode = 'color', background = 'dark', sound = true }: AppProps) {
+export function App({ mode = 'color', background = 'dark', sound = { kind: 'bell' } }: AppProps) {
   const { exit } = useApp();
   const { sample, meta, hist, paused, setPaused } = useStats(1000);
   const { sessions: agents, port: agentsPort, error: agentsError } = useAgents(paused);
@@ -245,7 +245,7 @@ export function App({ mode = 'color', background = 'dark', sound = true }: AppPr
   useEffect(() => {
     const { state, ring } = checkBell(bell.current, agents, Date.now());
     bell.current = state;
-    if (ring && sound && !paused) process.stdout.write(BELL);
+    if (ring && !paused) playSound(sound);
   }, [agents, sound, paused]);
 
   useEffect(() => {

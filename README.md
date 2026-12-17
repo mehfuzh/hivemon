@@ -71,6 +71,9 @@ display modes (auto, color).
   When an agent becomes blocked, hivemon rings the terminal bell (at most once
   every 3 s), so you hear it while you work in another window. Your terminal's
   bell setting decides the sound; `--no-sound` or `HIVEMON_SOUND=0` turns it off.
+  On macOS, `HIVEMON_SOUND=Glass` plays that system sound instead (any name in
+  `/System/Library/Sounds`, such as `Ping` or `Submarine`, or a path to a sound
+  file). Elsewhere, or if the sound isn't found, it falls back to the bell.
   Model names are compacted to fit (`claude-sonnet-4-5-20250929` →
   `sonnet-4.5`); only genuinely long names get an ellipsis.
      Each known tool gets its own colour in color mode — claude in its brand orange,

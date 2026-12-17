@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BELL_GAP_MS, checkBell, initialBellState, soundEnabled } from '../src/lib/alert.js';
+import { BELL_GAP_MS, checkBell, initialBellState, soundSetting } from '../src/lib/alert.js';
 import type { AgentSession } from '../src/lib/agents.js';
 
 const s = (id: string, state: AgentSession['state']) => ({ id, state }) as AgentSession;
@@ -32,9 +32,32 @@ test('blocks close together ring once', () => {
   assert.equal(r.ring, true);
 });
 
-test('soundEnabled honours --no-sound and HIVEMON_SOUND', () => {
-  assert.equal(soundEnabled([], {}), true);
-  assert.equal(soundEnabled(['--no-sound'], {}), false);
-  for (const v of ['0', 'off', 'false', 'no', 'OFF']) assert.equal(soundEnabled([], { HIVEMON_SOUND: v }), false);
-  assert.equal(soundEnabled([], { HIVEMON_SOUND: '1' }), true);
+test('soundSetting: bell by default, off with --no-sound or HIVEMON_SOUND=0', () => {
+  assert.deepEqual(soundSetting([], {}, 'darwin'), { kind: 'bell' });
+  assert.deepEqual(soundSetting(['--no-sound'], { HIVEMON_SOUND: 'Glass' }, 'darwin'), { kind: 'off' });
+  for (const v of ['0', 'off', 'false', 'no', 'OFF']) {
+    assert.deepEqual(soundSetting([], { HIVEMON_SOUND: v }, 'darwin'), { kind: 'off' });
+  }
+  for (const v of ['1', 'on', 'true', 'bell']) {
+    assert.deepEqual(soundSetting([], { HIVEMON_SOUND: v }, 'darwin'), { kind: 'bell' });
+  }
+});
+
+test('soundSetting: HIVEMON_SOUND=Glass plays the macOS system sound', () => {
+  const has = (f: string) => f === '/System/Library/Sounds/Glass.aiff';
+  assert.deepEqual(soundSetting([], { HIVEMON_SOUND: 'Glass' }, 'darwin', has),
+    { kind: 'file', file: '/System/Library/Sounds/Glass.aiff' });
+});
+
+test('soundSetting: a path to a sound file plays that file', () => {
+  const has = (f: string) => f === '/tmp/ding.aiff';
+  assert.deepEqual(soundSetting([], { HIVEMON_SOUND: '/tmp/ding.aiff' }, 'darwin', has),
+    { kind: 'file', file: '/tmp/ding.aiff' });
+});
+
+test('soundSetting: falls back to the bell off macOS or when the sound is missing', () => {
+  const has = () => true;
+  assert.deepEqual(soundSetting([], { HIVEMON_SOUND: 'Glass' }, 'linux', has), { kind: 'bell' });
+  assert.deepEqual(soundSetting([], { HIVEMON_SOUND: 'Glass' }, 'win32', has), { kind: 'bell' });
+  assert.deepEqual(soundSetting([], { HIVEMON_SOUND: '/nope.aiff' }, 'darwin', () => false), { kind: 'bell' });
 });

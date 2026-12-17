@@ -10,7 +10,7 @@ import {
 } from './lib/setup.js';
 import { envOtlpPort, validPort } from './lib/config.js';
 import { VERSION } from './lib/version.js';
-import { soundEnabled } from './lib/alert.js';
+import { soundSetting } from './lib/alert.js';
 
 const args = process.argv.slice(2);
 
@@ -34,7 +34,9 @@ if (args.includes('--help') || args.includes('-h')) {
  Keys:  q quit · space pause · t theme · a re-sync background · tab select · ←↑↓→ move
         u usage over time (24h / 7d / 30d) from a local SQLite history
  Sound: the terminal bell rings when an agent becomes blocked (waiting on
-        you); --no-sound or HIVEMON_SOUND=0 turns it off.
+        you); --no-sound or HIVEMON_SOUND=0 turns it off. On macOS,
+        HIVEMON_SOUND=Glass (or Ping, Submarine, … or a file path) plays that
+        sound instead.
  History: ~/.local/share/hivemon/usage.db (HIVEMON_DB to move it,
         HIVEMON_HISTORY=0 to turn it off). Needs Node 22.5+; off otherwise.
 Needs a real terminal of at least 80×24.`);
@@ -85,6 +87,6 @@ async function main() {
   const mode = parseThemeRequest(args, process.env.HIVEMON_THEME ?? process.env.ATOP_THEME ?? process.env.QTOP_THEME);
   void refreshEnvScript();
   const bg = await detectBackground();
-  render(<App mode={mode} background={bg} sound={soundEnabled(args)} />, { stdout: flickerFreeStdout(process.stdout) });
+  render(<App mode={mode} background={bg} sound={soundSetting(args)} />, { stdout: flickerFreeStdout(process.stdout) });
 }
 
