@@ -91,19 +91,27 @@ display modes (auto, color).
   tokens fill in once it exports. Helper processes (Claude's browser
   bridge, docent's daemon/workers) are ignored, and a session that exports
   telemetry is shown once, not twice.
-  opencode rows go further: hivemon polls opencode's own local server
-  (`GET /session/status`, port from its `--port` flag or 4096; override with
-  `HIVEMON_OPENCODE_PORT`) so they show ⬢ working / ! blocked in real time —
-  no telemetry needed. Auth-gated servers fall back to idle-only rows.
+  opencode rows go further when opencode runs with `--port N`: hivemon polls
+  that server's `GET /session/status`, `/permission` and `/question`
+  (override the port with `HIVEMON_OPENCODE_PORT`) so they show ⬢ working,
+  and ! blocked while an approval or question waits on you, in real time —
+  no telemetry needed. A plain `opencode` serves nothing over TCP, so its
+  row stays idle. Auth-gated servers fall back to idle-only rows too.
   opencode has no telemetry switch: it sends its own logs and traces to
   whatever `OTEL_EXPORTER_OTLP_ENDPOINT` is set, including hivemon's receiver
   from the snippet below. Nothing in them is shown, and its row always comes
   from the process scan and status poll.
-  claude rows likewise read Claude Code's own session transcripts
-  (`~/.claude/projects/…/*.jsonl`, matched by the process's working
-  directory), so state, tokens and model fill in without any telemetry
-  setup. Telemetry, when configured, still takes over with its own richer
-  session row.
+  claude rows likewise read Claude Code's own files without any telemetry
+  setup. Claude writes a per-process file, `~/.claude/sessions/<pid>.json`,
+  that names the session and reports whether it is busy, idle or waiting on
+  you, so the row shows ! blocked the moment a permission prompt opens. That
+  file also points at the exact transcript
+  (`~/.claude/projects/…/<session>.jsonl`), which fills in tokens and model.
+  Telemetry, when configured, still takes over with its own richer session
+  row.
+  copilot rows read `~/.copilot/session-state/<id>/events.jsonl`, found
+  through the `inuse.<pid>.lock` copilot keeps beside it. They show ! blocked
+  while an approval or a plan review waits on you, plus the model and tokens.
   Add this to your
   `~/.zshrc` (or export it in the shell you run `claude` from):
   ```sh
@@ -131,6 +139,20 @@ The screen is two columns, each sized by the tiles in it. Left: 1 Agents,
 of the column) and scrolls beyond that; CPU grows until every core has its
 own bar; GPU, Disk, Memory and Network stay compact, and GPU's usage chart
 takes any rows left over.
+
+## What hivemon shows without setup
+Every running agent shows up as a row. These also show their state with no
+telemetry configured:
+
+| Agent | Without setup |
+| --- | --- |
+| Claude | state including blocked (reported by Claude), model, tokens, cost |
+| Copilot | state including blocked on approvals and plan review (reported), model, tokens |
+| opencode | state including blocked on approvals and questions (reported), only when started with `--port` |
+| Docent | listed as running. State including blocked once `hivemon setup` turns on its telemetry |
+| codex, gemini, cursor, antigravity | listed as running, with no state yet |
+
+`hivemon setup` turns on telemetry for Claude Code and Docent.
 
 ## Install with Homebrew (macOS / Linux)
 The recommended way.
