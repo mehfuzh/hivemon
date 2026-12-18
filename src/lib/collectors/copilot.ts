@@ -161,14 +161,15 @@ export const copilotCollector: Collector = {
       const st = await stat(file).catch(() => null);
       if (!st) return null;
       const hit = events.get(ctx.pid);
+      const sessionId = path.basename(dir); // the session-state folder's name is the CLI's session id
       if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
         const s = hit.snapshot;
-        return { state: s.state, lastEvent: s.lastEvent, model: s.model, tokens: s.tokens };
+        return { state: s.state, lastEvent: s.lastEvent, model: s.model, tokens: s.tokens, sessionId };
       }
       const parsed = parseCopilotEvents(await readFile(file, 'utf8'), ctx.now);
       if (!parsed) return null;
       events.set(ctx.pid, { mtimeMs: st.mtimeMs, size: st.size, snapshot: parsed });
-      return { state: parsed.state, lastEvent: parsed.lastEvent, model: parsed.model, tokens: parsed.tokens };
+      return { state: parsed.state, lastEvent: parsed.lastEvent, model: parsed.model, tokens: parsed.tokens, sessionId };
     } catch {
       return null;
     }

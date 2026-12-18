@@ -51,6 +51,8 @@ export interface AgentSession {
    *  its own state: from then on that report wins over the guesses made
    *  from other events and from silence. */
   stateAt?: number;
+  /** the agent's own session id, so later hook events can find this row */
+  sessionId?: string | null;
 }
 
 /** no signal for this long → idle (events export every ~5s by default) */
@@ -234,6 +236,7 @@ export function applySnapshot(
   if (snap.tokens !== undefined) s.tokens = snap.tokens;
   if (snap.cost !== undefined) s.cost = snap.cost;
   if (snap.usage !== undefined) s.usage = snap.usage;
+  if (snap.sessionId !== undefined) s.sessionId = snap.sessionId;
 }
 
 /** A local process, as reported by systeminformation. */

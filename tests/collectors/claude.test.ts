@@ -84,6 +84,30 @@ test('findTranscript picks the newest jsonl in the cwd project dir', async () =>
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('claudeCollector: sessionId is the transcript file name, the same id the usage key uses', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'atop-claude-coll-'));
+  const prev = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = dir;
+  try {
+    // the test process's own cwd, so processCwd(process.pid) finds this transcript
+    const proj = path.join(dir, 'projects', mungedDirs(process.cwd())[0]);
+    await mkdir(proj, { recursive: true });
+    const id = 'aaaa1111-2222-4333-8444-555555555555';
+    await writeFile(
+      path.join(proj, `${id}.jsonl`),
+      line({ type: 'user', timestamp: new Date().toISOString(), message: { content: 'go' } })
+    );
+    const snap = await claudeCollector.snapshot({ pid: process.pid, command: 'claude', env: process.env, now: Date.now() });
+    assert.equal(snap?.sessionId, id);
+    assert.equal(snap?.usage?.key, `claude:${id}`);
+  } finally {
+    claudeCollector.forget(process.pid);
+    if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = prev;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('applySnapshot updates only the pid row; undefined fields, detail and stateAt are left alone', () => {
   const row = (kind: AgentSession['kind']): AgentSession => ({
     id: 'pid:7', kind, model: null, state: 'idle', tokens: 0, cost: 0,
@@ -94,6 +118,7 @@ test('applySnapshot updates only the pid row; undefined fields, detail and state
   applySnapshot(sessions, 7, {
     state: 'working', lastEvent: 'tool_use', model: 'claude-sonnet-4-6',
     tokens: 9350, cost: 0.05, usage: { key: 'claude:s1', buckets: [] },
+    sessionId: 's1',
   }, NOW);
   const s = sessions.get('pid:7')!;
   assert.equal(s.state, 'working');
@@ -101,6 +126,7 @@ test('applySnapshot updates only the pid row; undefined fields, detail and state
   assert.equal(s.cost, 0.05);
   assert.equal(s.model, 'claude-sonnet-4-6');
   assert.equal(s.usage?.key, 'claude:s1');
+  assert.equal(s.sessionId, 's1');
   // an empty model and undefined fields keep what the row already has;
   // detail and stateAt (the agent's own report) are never touched
   s.detail = 'approval';
@@ -109,6 +135,7 @@ test('applySnapshot updates only the pid row; undefined fields, detail and state
   assert.equal(s.state, 'idle');
   assert.equal(s.model, 'claude-sonnet-4-6');
   assert.equal(s.tokens, 9350);
+  assert.equal(s.sessionId, 's1');
   assert.equal(s.detail, 'approval');
   assert.equal(s.stateAt, 5);
   // missing pids are no-ops

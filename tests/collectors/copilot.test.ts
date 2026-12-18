@@ -91,6 +91,7 @@ test('copilotCollector: snapshots the fixture session via COPILOT_HOME; unknown 
   assert.equal(snap?.state, 'idle');
   assert.equal(snap?.model, 'mai-code-2-flash');
   assert.equal(snap?.tokens, 97710);
+  assert.equal(snap?.sessionId, '11111111-2222-4333-8444-555555555555');
   // second scan hits the caches and agrees
   assert.deepEqual(await copilotCollector.snapshot(ctx), snap);
   assert.equal(await copilotCollector.snapshot({ ...ctx, pid: 1 }), null);

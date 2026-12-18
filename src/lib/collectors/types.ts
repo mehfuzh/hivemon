@@ -13,6 +13,8 @@ export interface Snapshot {
   cost?: number;
   /** usage history key + per-minute buckets (see AgentSession.usage) */
   usage?: { key: string; buckets: UsageBucket[] };
+  /** the agent's own session id, so later hook events can find this row */
+  sessionId?: string;
 }
 
 /** What a collector is told about the process it is reading. */

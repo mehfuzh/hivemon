@@ -212,7 +212,9 @@ export const claudeCollector: Collector = {
         model: snap.model,
         tokens: snap.tokens,
         cost: snap.cost,
-        ...(snap.key ? { usage: { key: snap.key, buckets: snap.buckets } } : {}),
+        ...(snap.key
+          ? { usage: { key: snap.key, buckets: snap.buckets }, sessionId: snap.key.slice('claude:'.length) }
+          : {}),
       };
     } catch {
       return null;
