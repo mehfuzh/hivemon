@@ -23,8 +23,9 @@ export interface LocalData {
   home: { env: string | null; sub?: string; dir: string };
   /** session data under home, and its shape */
   sessions: { path: string; format: 'jsonl' | 'json' | 'sqlite' };
-  /** how a running process is matched to its session */
-  match: 'pid-file' | 'pid-lock' | 'cwd';
+  /** how a running process is matched to its session: `port` means the
+   *  process's own local server, found through its --port flag */
+  match: 'pid-file' | 'pid-lock' | 'cwd' | 'port';
   /** whether "waiting on the user" can be read without setup */
   blocked: 'reported' | 'guessed' | 'unknown';
 }
@@ -101,8 +102,10 @@ export const KNOWN_AGENTS = {
     local: {
       home: { env: 'XDG_DATA_HOME', sub: 'opencode', dir: '.local/share/opencode' },
       sessions: { path: 'opencode.db', format: 'sqlite' },
-      match: 'cwd',
-      blocked: 'guessed',
+      // live state, including pending approvals and questions, comes from
+      // the process's own server, so only one started with --port
+      match: 'port',
+      blocked: 'reported',
     },
   },
 

@@ -2,17 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {
-  DEFAULT_OPENCODE_PORT,
-  applyOpencodeStatus, fetchOpencodeStatus, opencodePort, stateFromStatus,
+  fetchOpencodeStatus, opencodeCollector, opencodePort, stateFromStatus,
 } from '../../src/lib/collectors/opencode.js';
-import type { AgentSession } from '../../src/lib/agents.js';
+import { applySnapshot, type AgentSession } from '../../src/lib/agents.js';
 
-test('opencodePort: --port flag (space or =), env override wins, default 4096', () => {
-  assert.equal(opencodePort('opencode', {}), DEFAULT_OPENCODE_PORT);
+test('opencodePort: --port flag (space or =), env override wins, no guess without one', () => {
+  assert.equal(opencodePort('opencode', {}), null);
+  assert.equal(opencodePort('opencode serve', {}), null);
+  assert.equal(opencodePort('opencode --port 0', {}), null);
   assert.equal(opencodePort('opencode --port 5000', {}), 5000);
   assert.equal(opencodePort('opencode --port=5001 --hostname 127.0.0.1', {}), 5001);
   assert.equal(opencodePort('opencode --port 5000', { QTOP_OPENCODE_PORT: '6000' }), 6000);
-  assert.equal(opencodePort('opencode', { QTOP_OPENCODE_PORT: 'junk' }), DEFAULT_OPENCODE_PORT);
+  assert.equal(opencodePort('opencode', { HIVEMON_OPENCODE_PORT: '6001' }), 6001);
+  assert.equal(opencodePort('opencode', { QTOP_OPENCODE_PORT: 'junk' }), null);
+});
+
+test('opencodeCollector: a process with no known port is never polled', async () => {
+  const snap = await opencodeCollector.snapshot({ pid: 1, command: 'opencode ', env: {}, now: Date.now() });
+  assert.equal(snap, null);
 });
 
 test('stateFromStatus: busy wins, retry → blocked, all idle → idle', () => {
@@ -39,18 +46,19 @@ const row = (kind: AgentSession['kind']): AgentSession => ({
   cwd: null, startedAt: 1, lastActivityAt: 1, lastEvent: null,
 });
 
-test('applyOpencodeStatus updates only the opencode pid row', () => {
+test('applySnapshot updates only the pid row, whatever its kind', () => {
   const sessions = new Map<string, AgentSession>();
   sessions.set('pid:7', row('opencode'));
-  applyOpencodeStatus(sessions, 7, { state: 'working', event: 'busy' }, 2000);
+  applySnapshot(sessions, 7, { state: 'working', lastEvent: 'busy' }, 2000);
   assert.equal(sessions.get('pid:7')!.state, 'working');
   assert.equal(sessions.get('pid:7')!.lastEvent, 'busy');
   assert.equal(sessions.get('pid:7')!.lastActivityAt, 2000);
-  // other kinds and missing pids are untouched / no-ops
+  // no kind check: the scan only calls a process's own kind's collector
   sessions.set('pid:7', row('claude'));
-  applyOpencodeStatus(sessions, 7, { state: 'working', event: 'busy' }, 3000);
-  assert.equal(sessions.get('pid:7')!.state, 'idle');
-  applyOpencodeStatus(sessions, 99, { state: 'working', event: 'busy' }, 3000);
+  applySnapshot(sessions, 7, { state: 'blocked', lastEvent: 'retry' }, 3000);
+  assert.equal(sessions.get('pid:7')!.state, 'blocked');
+  // missing pids are no-ops
+  applySnapshot(sessions, 99, { state: 'working', lastEvent: 'busy' }, 3000);
   assert.equal(sessions.size, 1);
 });
 
@@ -91,5 +99,44 @@ test('fetchOpencodeStatus: auth-gated server returns null (discovery-only)', asy
   const s = await serve((_req, res) => { res.statusCode = 401; res.end(); });
   try {
     assert.equal(await fetchOpencodeStatus(s.port), null);
+  } finally { s.close(); }
+});
+
+const json = (res: http.ServerResponse, body: unknown) => {
+  res.setHeader('content-type', 'application/json');
+  res.end(JSON.stringify(body));
+};
+
+test('fetchOpencodeStatus: a pending permission is blocked·approval though status says busy', async () => {
+  const s = await serve((req, res) => {
+    if (req.url === '/session/status') json(res, { ses_1: { type: 'busy' } });
+    else if (req.url === '/permission') json(res, [{ id: 'per_1', sessionID: 'ses_1', permission: 'external_directory' }]);
+    else if (req.url === '/question') json(res, []);
+    else { res.statusCode = 404; res.end(); }
+  });
+  try {
+    assert.deepEqual(await fetchOpencodeStatus(s.port), { state: 'blocked', event: 'approval' });
+  } finally { s.close(); }
+});
+
+test('fetchOpencodeStatus: a pending question is blocked·question', async () => {
+  const s = await serve((req, res) => {
+    if (req.url === '/session/status') json(res, { ses_1: { type: 'busy' } });
+    else if (req.url === '/permission') json(res, []);
+    else if (req.url === '/question') json(res, [{ id: 'que_1', sessionID: 'ses_1' }]);
+    else { res.statusCode = 404; res.end(); }
+  });
+  try {
+    assert.deepEqual(await fetchOpencodeStatus(s.port), { state: 'blocked', event: 'question' });
+  } finally { s.close(); }
+});
+
+test('fetchOpencodeStatus: without the pending routes the status map still decides', async () => {
+  const s = await serve((req, res) => {
+    if (req.url === '/session/status') json(res, { ses_1: { type: 'busy' } });
+    else { res.statusCode = 404; res.end(); }
+  });
+  try {
+    assert.deepEqual(await fetchOpencodeStatus(s.port), { state: 'working', event: 'busy' });
   } finally { s.close(); }
 });

@@ -12,9 +12,10 @@ import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
-import { IDLE_AFTER_MS, type AgentSession, type AgentState } from '../agents.js';
+import { IDLE_AFTER_MS, type AgentState } from '../agents.js';
 import { agentHome } from '../known-agents.js';
 import { MINUTE_MS, processCwd, type UsageBucket } from './base.js';
+import type { Collector } from './types.js';
 
 export interface ClaudeSnapshot {
   state: AgentState;
@@ -196,21 +197,28 @@ export async function fetchClaudeSnapshot(
   return snapshot;
 }
 
-/** Apply a transcript snapshot to the process-discovered row for this pid.
- *  Telemetry rows and other kinds are never touched. */
-export function applyClaudeSnapshot(
-  sessions: Map<string, AgentSession>,
-  pid: number,
-  snap: ClaudeSnapshot,
-  nowMs = Date.now()
-): void {
-  const s = sessions.get(`pid:${pid}`);
-  if (!s || s.kind !== 'claude') return;
-  s.state = snap.state;
-  s.tokens = snap.tokens;
-  s.cost = snap.cost;
-  if (snap.model) s.model = snap.model;
-  s.lastEvent = snap.lastEvent;
-  s.lastActivityAt = nowMs;
-  if (snap.key) s.usage = { key: snap.key, buckets: snap.buckets };
-}
+/** The claude collector: tails each live process's transcript, caching the
+ *  parse per pid until the file changes. */
+const cache = new Map<number, TranscriptCacheEntry>();
+
+export const claudeCollector: Collector = {
+  async snapshot(ctx) {
+    try {
+      const snap = await fetchClaudeSnapshot(ctx.pid, cache, ctx.now);
+      if (!snap) return null;
+      return {
+        state: snap.state,
+        lastEvent: snap.lastEvent,
+        model: snap.model,
+        tokens: snap.tokens,
+        cost: snap.cost,
+        ...(snap.key ? { usage: { key: snap.key, buckets: snap.buckets } } : {}),
+      };
+    } catch {
+      return null;
+    }
+  },
+  forget(pid) {
+    cache.delete(pid);
+  },
+};

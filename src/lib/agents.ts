@@ -8,6 +8,7 @@
  */
 import type { EventRecord, MetricPoint } from './otlp.js';
 import type { ColorSlot } from './theme.js';
+import type { Snapshot } from './collectors/types.js';
 import {
   AGENT_KINDS, ENABLE_VARS, KNOWN_AGENTS, PRICED_KINDS, TELEMETRY_PREFIXES, isHelperProcess, kindForService,
   type AgentKind,
@@ -212,6 +213,27 @@ export function tickStates(sessions: Map<string, AgentSession>, nowMs = Date.now
     }
     if (s.state === 'idle' && quiet > DONE_AFTER_MS) s.state = 'done';
   }
+}
+
+/** Apply a collector's snapshot to the process-discovered row for this pid.
+ *  Only that row is touched; undefined fields, detail and stateAt (the
+ *  agent's own telemetry report) are left alone. No kind check is needed:
+ *  the scan only calls a process's own kind's collector. */
+export function applySnapshot(
+  sessions: Map<string, AgentSession>,
+  pid: number,
+  snap: Snapshot,
+  nowMs = Date.now()
+): void {
+  const s = sessions.get(`pid:${pid}`);
+  if (!s) return;
+  s.state = snap.state;
+  s.lastEvent = snap.lastEvent;
+  s.lastActivityAt = nowMs;
+  if (snap.model) s.model = snap.model;
+  if (snap.tokens !== undefined) s.tokens = snap.tokens;
+  if (snap.cost !== undefined) s.cost = snap.cost;
+  if (snap.usage !== undefined) s.usage = snap.usage;
 }
 
 /** A local process, as reported by systeminformation. */

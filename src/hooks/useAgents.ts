@@ -1,16 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import si from 'systeminformation';
 import {
-  applyEvents, applyMetrics, discoverAgents, procKind, sortSessions, tickStates,
+  applyEvents, applyMetrics, applySnapshot, discoverAgents, procKind, sortSessions, tickStates,
   type AgentSession,
 } from '../lib/agents.js';
 import { agentExportsTelemetry } from '../lib/agent-env.js';
-import {
-  applyClaudeSnapshot, fetchClaudeSnapshot, type TranscriptCacheEntry,
-} from '../lib/collectors/claude.js';
-import {
-  applyOpencodeStatus, fetchOpencodeStatus, opencodePort,
-} from '../lib/collectors/opencode.js';
+import { COLLECTORS } from '../lib/collectors/index.js';
 import { DEFAULT_OTLP_PORT, startOtlpServer } from '../lib/otlp-server.js';
 import { otlpPort } from '../lib/config.js';
 
@@ -30,7 +25,7 @@ export function useAgents(paused = false): AgentsData {
   const [error, setError] = useState<string | null>(null);
   const store = useRef(new Map<string, AgentSession>());
   const cumulative = useRef(new Map<string, number>());
-  const claudeCache = useRef(new Map<number, TranscriptCacheEntry>());
+  const seenPids = useRef(new Set<number>());
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
 
@@ -89,33 +84,33 @@ export function useAgents(paused = false): AgentsData {
         }));
         if (stopped || pausedRef.current) return;
         discoverAgents(store.current, procs);
-        // opencode reports its own busy/idle over HTTP — poll it so its
-        // rows show real activity, not just "process exists". Auth-gated
-        // or unreachable servers fall back to idle-only discovery.
+        // Each kind's collector reads the agent's own local data (opencode's
+        // status server, claude's JSONL transcripts) so rows show real
+        // activity without telemetry. Kinds with no collector, and
+        // unreachable sources, stay as discovery made them.
         const now = Date.now();
         await Promise.all(procs.map(async (p) => {
-          if (procKind(p) !== 'opencode') return;
+          const kind = procKind(p);
+          const collector = kind ? COLLECTORS[kind] : null;
+          if (!collector) return;
           if (!store.current.has(`pid:${p.pid}`)) return; // helper / telemetry row / gone
-          const port = opencodePort(`${p.command ?? ''} ${p.params ?? ''}`);
-          const status = await fetchOpencodeStatus(port);
-          if (status && !stopped && !pausedRef.current) {
-            applyOpencodeStatus(store.current, p.pid, status, now);
-          }
-        }));
-        // claude has no status server, but it appends every session to a
-        // JSONL transcript — read each live claude's transcript for real
-        // state, tokens and model. No telemetry env vars needed.
-        await Promise.all(procs.map(async (p) => {
-          if (procKind(p) !== 'claude') return;
-          if (!store.current.has(`pid:${p.pid}`)) return; // helper / telemetry row / gone
-          const snap = await fetchClaudeSnapshot(p.pid, claudeCache.current);
+          const snap = await collector.snapshot({
+            pid: p.pid,
+            command: `${p.command ?? ''} ${p.params ?? ''}`,
+            env: process.env,
+            now,
+          });
           if (snap && !stopped && !pausedRef.current) {
-            applyClaudeSnapshot(store.current, p.pid, snap);
+            applySnapshot(store.current, p.pid, snap, now);
           }
         }));
-        for (const pid of claudeCache.current.keys()) {
-          if (!store.current.has(`pid:${pid}`)) claudeCache.current.delete(pid);
+        const live = new Set(procs.map((p) => p.pid));
+        for (const pid of seenPids.current) {
+          if (!live.has(pid)) {
+            for (const c of Object.values(COLLECTORS)) c?.forget(pid);
+          }
         }
+        seenPids.current = live;
         if (stopped || pausedRef.current) return;
         setSessions(sortSessions(store.current));
       } catch { /* scan is best-effort */ }

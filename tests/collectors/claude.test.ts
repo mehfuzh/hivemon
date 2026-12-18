@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, utimes, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import {
-  applyClaudeSnapshot, findTranscript, mungedDirs, parseTranscript,
-} from '../../src/lib/collectors/claude.js';
-import type { AgentSession } from '../../src/lib/agents.js';
+import { claudeCollector, findTranscript, mungedDirs, parseTranscript } from '../../src/lib/collectors/claude.js';
+import { applySnapshot, type AgentSession } from '../../src/lib/agents.js';
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
 const at = (secAgo: number) => new Date(NOW - secAgo * 1000).toISOString();
@@ -86,30 +84,38 @@ test('findTranscript picks the newest jsonl in the cwd project dir', async () =>
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test('applyClaudeSnapshot updates only the claude pid row', () => {
+test('applySnapshot updates only the pid row; undefined fields, detail and stateAt are left alone', () => {
   const row = (kind: AgentSession['kind']): AgentSession => ({
     id: 'pid:7', kind, model: null, state: 'idle', tokens: 0, cost: 0,
     cwd: null, startedAt: 1, lastActivityAt: 1, lastEvent: null,
   });
   const sessions = new Map<string, AgentSession>();
   sessions.set('pid:7', row('claude'));
-  applyClaudeSnapshot(sessions, 7, {
-    state: 'working', tokens: 9350, cost: 0.05, model: 'claude-sonnet-4-6',
-    lastEvent: 'tool_use', lastActivityAt: NOW,
+  applySnapshot(sessions, 7, {
+    state: 'working', lastEvent: 'tool_use', model: 'claude-sonnet-4-6',
+    tokens: 9350, cost: 0.05, usage: { key: 'claude:s1', buckets: [] },
   }, NOW);
   const s = sessions.get('pid:7')!;
   assert.equal(s.state, 'working');
   assert.equal(s.tokens, 9350);
   assert.equal(s.cost, 0.05);
   assert.equal(s.model, 'claude-sonnet-4-6');
-  // other kinds and missing pids are untouched / no-ops
-  sessions.set('pid:7', row('opencode'));
-  applyClaudeSnapshot(sessions, 7, {
-    state: 'working', tokens: 1, cost: 1, model: 'x', lastEvent: null, lastActivityAt: NOW,
-  }, NOW);
-  assert.equal(sessions.get('pid:7')!.state, 'idle');
-  applyClaudeSnapshot(sessions, 99, {
-    state: 'working', tokens: 1, cost: 1, model: 'x', lastEvent: null, lastActivityAt: NOW,
-  }, NOW);
+  assert.equal(s.usage?.key, 'claude:s1');
+  // an empty model and undefined fields keep what the row already has;
+  // detail and stateAt (the agent's own report) are never touched
+  s.detail = 'approval';
+  s.stateAt = 5;
+  applySnapshot(sessions, 7, { state: 'idle', lastEvent: null, model: null }, NOW + 1);
+  assert.equal(s.state, 'idle');
+  assert.equal(s.model, 'claude-sonnet-4-6');
+  assert.equal(s.tokens, 9350);
+  assert.equal(s.detail, 'approval');
+  assert.equal(s.stateAt, 5);
+  // missing pids are no-ops
+  applySnapshot(sessions, 99, { state: 'working', lastEvent: null }, NOW);
   assert.equal(sessions.size, 1);
+});
+
+test('claudeCollector.forget on an unknown pid does not throw', () => {
+  assert.doesNotThrow(() => claudeCollector.forget(999_999));
 });
