@@ -3,8 +3,25 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, utimes, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { claudeCollector, findTranscript, mungedDirs, parseTranscript } from '../../src/lib/collectors/claude.js';
+import { fileURLToPath } from 'node:url';
+import { claudeCollector, fetchClaudeSnapshot, findTranscript, mungedDirs, parseTranscript, readClaudeSession, type TranscriptCacheEntry } from '../../src/lib/collectors/claude.js';
 import { applySnapshot, type AgentSession } from '../../src/lib/agents.js';
+
+const FIXTURE_HOME = fileURLToPath(new URL('../fixtures/claude', import.meta.url));
+
+test('readClaudeSession: waiting session reports its prompt, idle has null, unknown pid is null', async () => {
+  const waiting = await readClaudeSession(4242, FIXTURE_HOME);
+  assert.deepEqual(waiting, {
+    sessionId: '11111111-aaaa-4bbb-8ccc-000000004242',
+    cwd: '/work/demo',
+    status: 'waiting',
+    waitingFor: 'permission prompt',
+  });
+  const idle = await readClaudeSession(4244, FIXTURE_HOME);
+  assert.equal(idle?.status, 'idle');
+  assert.equal(idle?.waitingFor, null);
+  assert.equal(await readClaudeSession(9999, FIXTURE_HOME), null);
+});
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
 const at = (secAgo: number) => new Date(NOW - secAgo * 1000).toISOString();
@@ -82,6 +99,44 @@ test('findTranscript picks the newest jsonl in the cwd project dir', async () =>
     assert.equal(await findTranscript('/Users/me/app', dir), fresh);
     assert.equal(await findTranscript('/Users/me/elsewhere', dir), null);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('fetchClaudeSnapshot: the session file picks its own transcript even when another is newer', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'atop-claude-own-'));
+  const prev = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = dir;
+  try {
+    const proj = path.join(dir, 'projects', mungedDirs(process.cwd())[0]);
+    await mkdir(proj, { recursive: true });
+    const entry = (tokens: number, secAgo: number) =>
+      line({
+        type: 'assistant', timestamp: new Date(Date.now() - secAgo * 1000).toISOString(),
+        message: { model: 'm', stop_reason: 'tool_use', usage: { output_tokens: tokens } },
+      });
+    const mine = path.join(proj, 'mine.jsonl');
+    const other = path.join(proj, 'other.jsonl');
+    await writeFile(mine, entry(11, 2));
+    await writeFile(other, entry(22, 1));
+    await utimes(mine, new Date(NOW - 60_000), new Date(NOW - 60_000)); // the other one is newer
+    const sessionsDir = path.join(dir, 'sessions');
+    await mkdir(sessionsDir, { recursive: true });
+    await writeFile(
+      path.join(sessionsDir, `${process.pid}.json`),
+      JSON.stringify({ sessionId: 'mine', cwd: process.cwd(), status: 'busy' })
+    );
+    const snap = await fetchClaudeSnapshot(process.pid, new Map<number, TranscriptCacheEntry>());
+    assert.equal(snap?.key, 'claude:mine');
+    assert.equal(snap?.tokens, 11);
+    // without the session file the newest transcript wins again
+    await rm(path.join(sessionsDir, `${process.pid}.json`));
+    const guess = await fetchClaudeSnapshot(process.pid, new Map<number, TranscriptCacheEntry>());
+    assert.equal(guess?.key, 'claude:other');
+    assert.equal(guess?.tokens, 22);
+  } finally {
+    if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = prev;
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('claudeCollector: sessionId is the transcript file name, the same id the usage key uses', async () => {

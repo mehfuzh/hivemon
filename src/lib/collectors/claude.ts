@@ -9,7 +9,7 @@
  * row. Parsing is pure; the I/O helpers are small and best-effort.
  */
 import { createReadStream } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { IDLE_AFTER_MS, type AgentState } from '../agents.js';
@@ -133,6 +133,32 @@ export async function readTranscript(file: string, nowMs = Date.now()): Promise<
   return f.finish(nowMs);
 }
 
+/** The fields we use from claude's per-process session file. */
+export interface ClaudeSessionInfo {
+  sessionId: string;
+  cwd: string;
+  status: string;
+  /** what the session is blocked on ("permission prompt"), null when absent */
+  waitingFor: string | null;
+}
+
+/** Read <home>/sessions/<pid>.json, claude's own per-process session file.
+ *  Null when missing or unreadable — never throws. */
+export async function readClaudeSession(pid: number, home: string): Promise<ClaudeSessionInfo | null> {
+  try {
+    const raw = JSON.parse(await readFile(path.join(home, 'sessions', `${pid}.json`), 'utf8'));
+    if (!raw || typeof raw !== 'object') return null;
+    return {
+      sessionId: typeof raw.sessionId === 'string' ? raw.sessionId : '',
+      cwd: typeof raw.cwd === 'string' ? raw.cwd : '',
+      status: typeof raw.status === 'string' ? raw.status : '',
+      waitingFor: typeof raw.waitingFor === 'string' ? raw.waitingFor : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Claude's projects dir (honours CLAUDE_CONFIG_DIR like claude itself). */
 export const projectsDir = (env: NodeJS.ProcessEnv = process.env): string =>
   path.join(agentHome('claude', env)!, 'projects');
@@ -168,18 +194,34 @@ export interface TranscriptCacheEntry {
 }
 
 /** Snapshot for one claude process, re-parsing only when its transcript
- *  changed. Unreadable cwd/file → null (row keeps discovery state). */
+ *  changed. Unreadable cwd/file → null (row keeps discovery state).
+ *  Claude's per-process session file names this process's own transcript;
+ *  only without it do we guess the newest transcript in its cwd. */
 export async function fetchClaudeSnapshot(
   pid: number,
   cache: Map<number, TranscriptCacheEntry>,
   nowMs = Date.now()
 ): Promise<ClaudeSnapshot | null> {
-  const cwd = await processCwd(pid);
-  if (!cwd) return null;
-  const file = await findTranscript(cwd);
-  if (!file) return null;
-  const st = await stat(file).catch(() => null);
-  if (!st) return null;
+  const session = await readClaudeSession(pid, agentHome('claude')!);
+  let st: Awaited<ReturnType<typeof stat>> | null = null;
+  let file: string | null = null;
+  if (session?.sessionId && session.cwd) {
+    for (const name of mungedDirs(session.cwd)) {
+      const candidate = path.join(projectsDir(), name, `${session.sessionId}.jsonl`);
+      st = await stat(candidate).catch(() => null);
+      if (st) { file = candidate; break; }
+    }
+  }
+  if (!file) {
+    // no session file, or its transcript is gone: fall back to the newest
+    const cwd = await processCwd(pid);
+    if (!cwd) return null;
+    file = await findTranscript(cwd);
+    if (!file) return null;
+    st = await stat(file).catch(() => null);
+    if (!st) return null;
+  }
+  if (!file || !st) return null;
   const hit = cache.get(pid);
   let snapshot: ClaudeSnapshot;
   if (hit && hit.file === file && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
