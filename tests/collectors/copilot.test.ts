@@ -38,6 +38,53 @@ test('parseCopilotEvents: fixture states — full idle, mid-permission blocked, 
   assert.equal(parseCopilotEvents('', now), null);
 });
 
+test('parseCopilotEvents: exit_plan_mode without its completion blocks as plan; completing resumes working', async () => {
+  const dir = path.join(HOME, 'session-state', '11111111-2222-4333-8444-555555555555');
+  const text = await readFile(path.join(dir, 'events.jsonl'), 'utf8');
+  const lines = text.split('\n').filter((l) => l.trim()).slice(0, 10);
+  const now = Date.parse('2026-12-17T22:35:00Z');
+  const start = JSON.stringify({
+    type: 'tool.execution_start',
+    data: { toolCallId: 'call-plan-1', toolName: 'exit_plan_mode' },
+  });
+  const complete = JSON.stringify({
+    type: 'tool.execution_complete',
+    data: { toolCallId: 'call-plan-1', success: true },
+  });
+
+  const plan = parseCopilotEvents([...lines, start].join('\n'), now);
+  assert.equal(plan?.state, 'blocked');
+  assert.equal(plan?.lastEvent, 'plan');
+
+  const resumed = parseCopilotEvents([...lines, start, complete].join('\n'), now);
+  assert.equal(resumed?.state, 'working');
+
+  // a pending permission still wins over an open plan
+  const both = [...lines, start, JSON.stringify({
+    type: 'permission.requested',
+    data: { requestId: 'req-9', permissionRequest: { kind: 'write' } },
+  })].join('\n');
+  const perm = parseCopilotEvents(both, now);
+  assert.equal(perm?.state, 'blocked');
+  assert.equal(perm?.lastEvent, 'approval:write');
+});
+
+test('parseCopilotEvents: an abort after an open plan leaves the session idle, not blocked', async () => {
+  const dir = path.join(HOME, 'session-state', '11111111-2222-4333-8444-555555555555');
+  const text = await readFile(path.join(dir, 'events.jsonl'), 'utf8');
+  const lines = text.split('\n').filter((l) => l.trim()).slice(0, 10);
+  const now = Date.parse('2026-12-17T22:35:00Z');
+  const start = JSON.stringify({
+    type: 'tool.execution_start',
+    data: { toolCallId: 'call-plan-2', toolName: 'exit_plan_mode' },
+  });
+  const abort = JSON.stringify({ type: 'abort', data: {} });
+
+  const ended = parseCopilotEvents([...lines, start, abort].join('\n'), now);
+  assert.equal(ended?.state, 'idle');
+  assert.equal(ended?.lastEvent, null);
+});
+
 test('copilotCollector: snapshots the fixture session via COPILOT_HOME; unknown pid is null', async () => {
   const ctx = { pid: 4242, command: 'copilot', env: { COPILOT_HOME: HOME }, now: Date.now() };
   const snap = await copilotCollector.snapshot(ctx);
