@@ -232,6 +232,19 @@ export async function fetchClaudeSnapshot(
     snapshot = { ...parsed, key: `claude:${path.basename(file, '.jsonl')}` };
     cache.set(pid, { file, mtimeMs: st.mtimeMs, size: st.size, snapshot });
   }
+  // claude's own word wins over the transcript's last line. Applied fresh
+  // each scan (the session file is tiny and read every time), never cached.
+  // Any other status, or no session file, falls through to the transcript.
+  if (session?.status === 'waiting') {
+    const why = session.waitingFor === 'permission prompt' ? 'approval' : session.waitingFor ?? 'waiting';
+    return { ...snapshot, state: 'blocked', lastEvent: why };
+  }
+  if (session?.status === 'idle') {
+    return { ...snapshot, state: 'idle', lastEvent: null };
+  }
+  if (session?.status === 'busy') {
+    return { ...snapshot, state: 'working', lastEvent: snapshot.lastEvent ?? 'busy' };
+  }
   // a cached "working" goes stale between writes, same rule as telemetry
   if (snapshot.state === 'working' && nowMs - snapshot.lastActivityAt > IDLE_AFTER_MS) {
     return { ...snapshot, state: 'idle', lastEvent: null };

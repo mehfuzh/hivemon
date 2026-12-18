@@ -65,12 +65,12 @@ export const KNOWN_AGENTS = {
     },
     slot: 'claude',
     priced: true,
-    // match: sessions/<pid>.json names the session
+    // match: sessions/<pid>.json names the session and reports waiting
     local: {
       home: { env: 'CLAUDE_CONFIG_DIR', dir: '.claude' },
       sessions: { path: 'projects', format: 'jsonl' },
       match: 'pid-file',
-      blocked: 'guessed',
+      blocked: 'reported',
     },
   },
   docent: {

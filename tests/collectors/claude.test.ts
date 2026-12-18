@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, utimes, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, utimes, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -132,6 +132,74 @@ test('fetchClaudeSnapshot: the session file picks its own transcript even when a
     const guess = await fetchClaudeSnapshot(process.pid, new Map<number, TranscriptCacheEntry>());
     assert.equal(guess?.key, 'claude:other');
     assert.equal(guess?.tokens, 22);
+  } finally {
+    if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = prev;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('fetchClaudeSnapshot: claude\'s waiting/idle/busy status overrides the transcript state', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'atop-claude-blocked-'));
+  const prev = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = dir;
+  try {
+    const sessionId = '11111111-aaaa-4bbb-8ccc-000000004242';
+    const proj = path.join(dir, 'projects', mungedDirs('/work/demo')[0]);
+    await mkdir(proj, { recursive: true });
+    await writeFile(path.join(proj, `${sessionId}.jsonl`), line({
+      type: 'assistant', timestamp: new Date(Date.now() - 2000).toISOString(),
+      message: { model: 'm', stop_reason: 'tool_use', usage: { output_tokens: 7 } },
+    }));
+    const sessionsDir = path.join(dir, 'sessions');
+    await mkdir(sessionsDir, { recursive: true });
+    const sessionFile = path.join(sessionsDir, `${process.pid}.json`);
+    const cache = new Map<number, TranscriptCacheEntry>();
+    // fixture 4242: status waiting, waitingFor "permission prompt"
+    await writeFile(sessionFile, await readFile(path.join(FIXTURE_HOME, 'sessions', '4242.json'), 'utf8'));
+    const waiting = await fetchClaudeSnapshot(process.pid, cache);
+    assert.equal(waiting?.state, 'blocked');
+    assert.equal(waiting?.lastEvent, 'approval');
+    // the override never lands in the transcript cache
+    assert.equal(cache.get(process.pid)?.snapshot.state, 'working');
+    // fixture 4244: status idle — idle even though the transcript's last
+    // line is recent mid-turn work
+    const idleInfo = JSON.parse(await readFile(path.join(FIXTURE_HOME, 'sessions', '4244.json'), 'utf8'));
+    idleInfo.sessionId = sessionId;
+    await writeFile(sessionFile, JSON.stringify(idleInfo));
+    const idle = await fetchClaudeSnapshot(process.pid, cache);
+    assert.equal(idle?.state, 'idle');
+    assert.equal(idle?.lastEvent, null);
+    // ...and still idle when the transcript's last line is a fresh user prompt
+    const transcript = path.join(proj, `${sessionId}.jsonl`);
+    await writeFile(transcript, [
+      line({
+        type: 'assistant', timestamp: new Date(Date.now() - 2000).toISOString(),
+        message: { model: 'm', stop_reason: 'tool_use', usage: { output_tokens: 7 } },
+      }),
+      line({ type: 'user', timestamp: new Date().toISOString(), message: { content: 'go on' } }),
+    ].join('\n'));
+    const idlePrompt = await fetchClaudeSnapshot(process.pid, cache);
+    assert.equal(idlePrompt?.state, 'idle');
+    assert.equal(idlePrompt?.lastEvent, null);
+    // fixture 4243: status busy — working, keeping the transcript's lastEvent
+    const busyInfo = JSON.parse(await readFile(path.join(FIXTURE_HOME, 'sessions', '4243.json'), 'utf8'));
+    busyInfo.sessionId = sessionId;
+    await writeFile(sessionFile, JSON.stringify(busyInfo));
+    const busy = await fetchClaudeSnapshot(process.pid, cache);
+    assert.equal(busy?.state, 'working');
+    assert.equal(busy?.lastEvent, 'user_prompt');
+    // an ended turn has no lastEvent — busy supplies its own
+    await writeFile(transcript, line({
+      type: 'assistant', timestamp: new Date().toISOString(),
+      message: { model: 'm', stop_reason: 'end_turn', usage: { output_tokens: 9 } },
+    }));
+    const busyEnded = await fetchClaudeSnapshot(process.pid, cache);
+    assert.equal(busyEnded?.state, 'working');
+    assert.equal(busyEnded?.lastEvent, 'busy');
+    // none of the overrides landed in the transcript cache
+    assert.equal(cache.get(process.pid)?.snapshot.state, 'idle');
+    assert.equal(cache.get(process.pid)?.snapshot.lastEvent, null);
   } finally {
     if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR;
     else process.env.CLAUDE_CONFIG_DIR = prev;
