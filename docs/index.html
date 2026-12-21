@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>hivemon — agents and machine, one view</title>
-<meta name="description" content="A btop-style terminal monitor with a live Agents tile — CPU, GPU, memory and every claude, opencode and docent session in one view, plus copilot, codex, gemini, cursor-agent and antigravity from the process table. Zero config, one binary.">
+<meta name="description" content="A btop-style terminal monitor with a live Agents tile — CPU, GPU, memory and every claude, docent and antigravity session in one view. Zero config, one binary.">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="hivemon — agents and machine, one view">
-<meta property="og:description" content="A btop-style terminal monitor with a live Agents tile — CPU, GPU, memory and every claude, opencode and docent session in one view, plus copilot, codex, gemini, cursor-agent and antigravity from the process table. Zero config, one binary.">
+<meta property="og:description" content="A btop-style terminal monitor with a live Agents tile — CPU, GPU, memory and every claude, docent and antigravity session in one view. Zero config, one binary.">
 <meta property="og:image" content="https://hivemon.dev/social-card.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="2400">
@@ -21,7 +21,7 @@
 <link rel="canonical" href="https://hivemon.dev/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="hivemon — agents and machine, one view">
-<meta name="twitter:description" content="A btop-style terminal monitor with a live Agents tile — CPU, GPU, memory and every claude, opencode and docent session in one view, plus copilot, codex, gemini, cursor-agent and antigravity from the process table. Zero config, one binary.">
+<meta name="twitter:description" content="A btop-style terminal monitor with a live Agents tile — CPU, GPU, memory and every claude, docent and antigravity session in one view. Zero config, one binary.">
 <meta name="twitter:image" content="https://hivemon.dev/social-card.png">
 <meta name="twitter:image:alt" content="hivemon — top-grade observability for coding agents, in your terminal">
 <script type="application/ld+json">
@@ -29,7 +29,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "hivemon",
-  "description": "A btop-style terminal monitor with a live Agents tile — CPU, GPU, memory and every claude, opencode and docent session in one view, plus copilot, codex, gemini, cursor-agent and antigravity from the process table. Zero config, one binary.",
+  "description": "A btop-style terminal monitor with a live Agents tile — CPU, GPU, memory and every claude, docent and antigravity session in one view. Zero config, one binary.",
   "url": "https://hivemon.dev/",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS, Linux",
@@ -69,7 +69,7 @@
       --crit: #eff5fa;
       --claude: #d2d8dc;
       --docent: #979ca0;
-      --opencode: #b8bec4;
+      --antigravity: #b8bec4;
       --tint: 228,233,239;
       --glow: rgba(var(--tint),.18);
       --t-agents: var(--honey); --t-cpu: var(--honey); --t-gpu: var(--honey); --t-act: var(--honey);
@@ -84,7 +84,7 @@
       --honey: #d97757; --honey-hi: #eba58c; --tint: 217,119,87;
       --border: rgba(217,119,87,.16); --border-strong: rgba(217,119,87,.32);
       --ok: #97e38f; --warn: #efa866; --crit: #e97f75;
-      --claude: #d97757; --docent: #7fd4e0; --opencode: #97e38f;
+      --claude: #d97757; --docent: #7fd4e0; --antigravity: #6ca1ef;
       --t-agents: #d97757; --t-cpu: #97e38f; --t-gpu: #c7a8f4; --t-act: #bef3bc;
       --t-disk: #e97f75; --t-proc: #6ca1ef; --t-net: #6ca1ef; --t-mem: #efa866;
     }
@@ -209,6 +209,9 @@
     .codebox pre { white-space: pre-wrap; overflow-wrap: normal; word-break: normal; overflow-x: auto; }
     .codebox .copy { top: .45rem; transform: none; }
     .install-alt { color: var(--dim); font-size: .84rem; margin: .9rem 0 0; }
+    .ph-badge { display: inline-block; align-self: flex-start; line-height: 0; opacity: .9; transition: opacity .2s; }
+    .ph-badge:hover { opacity: 1; }
+    .ph-badge img { width: 250px; height: 54px; }
 
     .banner-wrap { container-type: inline-size; min-width: 0; width: 100%; position: relative; }
     .banner-wrap::before {
@@ -338,7 +341,7 @@
     .glyph { font-family: var(--mono); font-weight: 700; }
     .g-work { color: var(--ok); } .g-idle { color: var(--dim); }
     .g-done { color: var(--docent); } .g-block { color: var(--warn); }
-    .k-claude { color: var(--claude); } .k-docent { color: var(--docent); } .k-opencode { color: var(--opencode); }
+    .k-claude { color: var(--claude); } .k-docent { color: var(--docent); } .k-antigravity { color: var(--antigravity); }
 
     .agents-demo { margin: 0 0 1rem; padding: 1.3rem 1.5rem; border-radius: var(--radius); line-height: 1.9; }
     .agents-demo .title { color: var(--honey); font-weight: 700; }
@@ -417,8 +420,6 @@
     footer .brand { display: flex; flex-direction: column; gap: .9rem; }
     footer .brand .name { font-family: var(--mono); font-weight: 700; color: var(--honey); font-size: 1.1rem; }
     footer .brand p { color: var(--dim); font-size: .9rem; margin: 0; max-width: 320px; line-height: 1.6; }
-    footer .gh { color: var(--dim); display: inline-flex; align-items: center; gap: .5rem; font-family: var(--mono); font-size: .85rem; }
-    footer .gh:hover { color: var(--honey); }
     footer .col h4 { margin: 0 0 1rem; font-size: .74rem; color: var(--text); text-transform: uppercase; letter-spacing: .14em; font-weight: 600; font-family: var(--mono); }
     footer .col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; font-size: .92rem; }
     footer .col a { color: var(--dim); }
@@ -495,11 +496,9 @@
         <h1>Your machine. Your agents. <em>One</em> terminal view.</h1>
         <p class="lede">
           A btop-style tiled monitor with a live <strong>Agents</strong> tile —
-          every <span class="k-claude">claude</span>, <span class="k-opencode">opencode</span>
-          and <span class="k-docent">docent</span> session next to your CPU, GPU, memory,
-          network, disk and processes, drawn as interlocking hex hives — with
-          copilot, codex, gemini, cursor-agent and antigravity
-          listed from the process table.
+          every <span class="k-claude">claude</span>, <span class="k-docent">docent</span>
+          and <span class="k-antigravity">antigravity</span> session next to your CPU, GPU, memory,
+          network, disk and processes, drawn as interlocking hex hives.
         </p>
         <div class="install">
           <span class="prompt">$</span>
@@ -507,16 +506,16 @@
           <button class="copy" type="button" aria-label="Copy command" title="Copy"><svg class="i-copy" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
         <p class="install-alt">macOS &amp; Linux · no Homebrew? Use the <a href="#start">one-line install script</a></p>
-      </div>
+     </div>
       <div class="banner-wrap reveal">
-        <div class="term" role="img" aria-label="The Agents tile: three sessions, blocked first — opencode blocked, claude working, docent idle — with fleet totals in the title">
+        <div class="term" role="img" aria-label="The Agents tile: three sessions, blocked first — antigravity blocked, claude working, docent idle — with fleet totals in the title">
           <div class="term-head">
             <span class="term-name">⬢ HIVE</span>
             <span class="term-desc">agents &amp; machine · live</span>
           </div>
-          <div class="term-title">1·Agents · 3 sessions · 1 blocked · $2.46 · 2 commits · 1 PR</div>
+          <div class="term-title">1·Agents · 3 sessions · 1 blocked · $1.84 · 2 commits · 1 PR</div>
           <pre class="term-agents" aria-hidden="true"><span class="dim">  AGENT    SESSION MODEL        STATE       TOKENS  COST</span>
-<span class="row-blocked"><span class="g-block">!</span> <span class="k-opencode">opencode</span> d4e5f6  gpt-5        blocked    42k tok  $0.62</span><span class="g-work k-claude">⬢</span> <span class="k-claude">claude</span>   a1b2c3  sonnet-4.5   working   128k tok  $1.84
+<span class="row-blocked"><span class="g-block">!</span> <span class="k-antigravity">agy</span>      d4e5f6  gemini-3     blocked    42k tok   <span class="dim">—</span></span><span class="g-work k-claude">⬢</span> <span class="k-claude">claude</span>   a1b2c3  sonnet-4.5   working   128k tok  $1.84
 <span class="g-idle">⬡</span> <span class="k-docent">docent</span>   f7a8b9  sonnet-4.5   idle        9k tok   <span class="dim">—</span><span class="cursor">▌</span></pre>
           <div class="term-foot"><span><b>Tab</b> select</span><span><b>1–8</b> tiles</span><span><b>t</b> mode</span><span><b>q</b> quit</span></div>
         </div>
@@ -576,11 +575,11 @@
       <div class="step reveal">
         <h3>Run it</h3>
         <div class="codebox"><pre><code>hivemon</code></pre><button class="copy" type="button" aria-label="Copy command" title="Copy"><svg class="i-copy" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><svg class="i-ok" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-        <p>Or the short alias, <code>hmon</code>. That's it. Running agents are discovered immediately; Claude transcripts and opencode's local server fill in state and tokens with zero configuration.</p>
+        <p>Or the short alias, <code>hmon</code>. That's it. Running agents are discovered immediately; Claude transcripts fill in state and tokens with zero configuration.</p>
       </div>
       <div class="step reveal">
         <h3>Watch your agents work</h3>
-        <p>Start a <code>claude</code>, <code>opencode</code> or <code>docent</code> session in another terminal and watch its row light up <span class="glyph g-work">⬢</span>.</p>
+        <p>Start a <code>claude</code>, <code>docent</code> or <code>agy</code> session in another terminal and watch its row light up <span class="glyph g-work">⬢</span>.</p>
         <p>Want richer per-session metrics? Add the <a href="#telemetry">telemetry exports</a> — run <code>hivemon setup</code> once and it adds them to your <code>~/.zshrc</code> or <code>~/.bashrc</code>.</p>
       </div>
     </div>
@@ -598,9 +597,9 @@
         <div class="ico">⬢</div>
         <h3>Fleet rollup in the title</h3>
         <p style="margin-bottom:1.2rem">The tile title sums the whole fleet: session count, how many are blocked, total cost, and commits/PRs created (from Claude Code's <code>commit.count</code> / <code>pull_request.count</code> telemetry). Cost shows only when non-zero.</p>
-        <pre class="agents-demo"><span class="title">1·Agents · 3 sessions · 1 blocked · $2.46 · 2 commits · 1 PR</span>
+        <pre class="agents-demo"><span class="title">1·Agents · 3 sessions · 1 blocked · $1.84 · 2 commits · 1 PR</span>
 <span class="g-work k-claude">⬢</span> <span class="k-claude">claude</span>   a1b2c3  sonnet-4.5   working   128k tok  $1.84
-<span class="g-block">!</span> <span class="k-opencode">opencode</span> d4e5f6  gpt-5        blocked    42k tok  $0.62
+<span class="g-block">!</span> <span class="k-antigravity">agy</span>      d4e5f6  gemini-3     blocked    42k tok   <span class="dim">—</span>
 <span class="g-idle">⬡</span> <span class="k-docent">docent</span>   f7a8b9  sonnet-4.5   idle        9k tok   <span class="dim">—</span></pre>
       </div>
       <div class="card reveal">
@@ -611,17 +610,17 @@
       <div class="card reveal">
         <div class="ico">⌕</div>
         <h3>Zero-config discovery</h3>
-        <p>hivemon scans the process table every few seconds. Every running <code>claude</code>, <code>opencode</code> and <code>docent</code> shows up as a row. Helper processes are ignored, and nested duplicates collapse into one row.</p>
+        <p>hivemon scans the process table every few seconds. Every running <code>claude</code>, <code>docent</code> and <code>antigravity</code> (<code>agy</code>) shows up as a row. Helper processes are ignored, and nested duplicates collapse into one row.</p>
       </div>
       <div class="card reveal">
         <div class="ico g-done">✓</div>
         <h3>Native reads, real state</h3>
-        <p>Claude rows read Claude Code's own session transcripts (<code>~/.claude/projects/…/*.jsonl</code>, matched by working directory); opencode rows poll its local server (<code>GET /session/status</code>).</p>
+        <p>Claude rows read Claude Code's own session transcripts (<code>~/.claude/projects/…/*.jsonl</code>, matched by working directory); antigravity rows come from a hook that <code>hivemon setup</code> installs in <code>~/.gemini/config/hooks.json</code>.</p>
       </div>
       <div class="card reveal">
         <div class="ico k-claude">◐</div>
         <h3>A tone per agent</h3>
-        <p>In the default color mode each tool owns a hue — <span class="k-claude">claude</span> in its brand orange, <span class="k-docent">docent</span> cyan, <span class="k-opencode">opencode</span> green. Press <code>t</code> for auto mode and they read by intensity instead.</p>
+        <p>In the default color mode each tool owns a hue — <span class="k-claude">claude</span> in its brand orange, <span class="k-docent">docent</span> cyan, <span class="k-antigravity">antigravity</span> blue. Press <code>t</code> for auto mode and they read by intensity instead.</p>
       </div>
       <div class="card full reveal">
         <div class="ico">⇄</div>
@@ -637,12 +636,13 @@
         <div class="eyebrow">04 · Telemetry</div>
         <h2>Optional: <span class="em">Claude</span> telemetry</h2>
         <p class="sub">Telemetry is an upgrade, not a requirement. With these exports, hivemon's built-in OTLP receiver takes over with richer session rows — tokens, cost, events, commits and PRs.</p>
-        <p class="tabs-note">Everything stays on loopback — nothing leaves your machine. Override the port with <code>HIVEMON_OTLP_PORT</code>, opencode's with <code>HIVEMON_OPENCODE_PORT</code>. A session that exports telemetry is shown once, not twice.</p>
+        <p class="tabs-note">Everything stays on loopback — nothing leaves your machine. Override the port with <code>HIVEMON_OTLP_PORT</code>. A session that exports telemetry is shown once, not twice.</p>
       </div>
       <div class="code-card reveal">
         <div class="bar"><i></i><i></i><i></i><span>~/.zshrc</span></div>
         <pre><code>export CLAUDE_CODE_ENABLE_TELEMETRY=<span class="v">1</span>
 export DOCENT_ENABLE_TELEMETRY=<span class="v">1</span>
+export ANTIGRAVITY_ENABLE_TELEMETRY=<span class="v">1</span>
 export OTEL_METRICS_EXPORTER=<span class="v">otlp</span> OTEL_LOGS_EXPORTER=<span class="v">otlp</span>
 export OTEL_EXPORTER_OTLP_PROTOCOL=<span class="v">http/json</span>
 export OTEL_EXPORTER_OTLP_ENDPOINT=<span class="v">http://127.0.0.1:4318</span>
@@ -727,12 +727,12 @@ claude</code></pre>
     </div>
     <div class="faq reveal">
       <details>
-        <summary>Do I need Claude, opencode or docent installed?</summary>
+        <summary>Do I need Claude, docent or antigravity installed?</summary>
         <p>No. hivemon ships with the full CPU/GPU/Memory/Network/Disk/Processes set, and the Agents tile just stays empty until you start one. There's nothing to configure in advance.</p>
       </details>
       <details>
         <summary>Does it phone home?</summary>
-        <p>No. hivemon only talks to <code>127.0.0.1</code> on its own ports (the OTLP receiver on 4318, opencode's local server). No remote endpoints, no analytics, no telemetry leaves the machine.</p>
+        <p>No. hivemon only talks to <code>127.0.0.1</code> on its own ports (the OTLP receiver on 4318). No remote endpoints, no analytics, no telemetry leaves the machine.</p>
       </details>
       <details>
         <summary>What's the difference between auto and color mode?</summary>
@@ -762,7 +762,7 @@ claude</code></pre>
       <a class="btn btn-primary" href="#start">Get started</a>
       <a class="btn btn-ghost" href="https://github.com/mehfuzh/hivemon"><span class="gh-mark" aria-hidden="true"></span>Star on GitHub</a>
     </div>
-  </section>
+ </section>
 
   </main>
 </div>
@@ -772,10 +772,7 @@ claude</code></pre>
     <div class="brand">
       <span class="name">⬢ hivemon</span>
       <p>A btop-like terminal monitor with a first-class seat for your coding agents. Apache 2.0 licensed, open source.</p>
-      <a class="gh" href="https://github.com/mehfuzh/hivemon" aria-label="hivemon on GitHub" title="GitHub">
-        <span class="gh-mark" aria-hidden="true"></span>
-        <span>github.com/mehfuzh/hivemon</span>
-      </a>
+      <a class="ph-badge" href="https://www.producthunt.com/products/hivemon?utm_source=badge-follow&amp;utm_medium=badge&amp;utm_source=badge-hivemon" target="_blank" rel="noopener"><img src="https://api.producthunt.com/widgets/embed-image/v1/follow.svg?product_id=1409161&amp;theme=dark" alt="hivemon - An agentic process monitor for your terminal | Product Hunt" width="250" height="54" loading="lazy"></a>
     </div>
     <div class="col">
       <h4>Project</h4>
