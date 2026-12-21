@@ -11,6 +11,7 @@ import {
 import { envOtlpPort, validPort } from './lib/config.js';
 import { VERSION } from './lib/version.js';
 import { soundSetting } from './lib/alert.js';
+import { antigravityHookOutput, emitAntigravityHook } from './lib/antigravity.js';
 
 const args = process.argv.slice(2);
 
@@ -23,9 +24,11 @@ if (args.includes('--help') || args.includes('-h')) {
   console.log(`hivemon v${VERSION} — an agentic process monitor
 
  Usage: hivemon [--theme=auto|color] [--no-sound]   (or HIVEMON_THEME=… )
-        hivemon setup [--port N]   write ~/.config/hivemon/env.sh (Claude Code
-                    telemetry exports) and load it from ~/.zshrc / ~/.bashrc
+        hivemon setup [--port N]   write ~/.config/hivemon/env.sh (Claude Code,
+                    docent, and Antigravity telemetry), load it from ~/.zshrc /
+                    ~/.bashrc, and install the Antigravity hooks.json emitter
         hivemon setup --remove     undo that
+        hivemon hook antigravity   internal hook bridge for Antigravity CLI (agy)
         (hmon is a short alias for hivemon)
         color (default) gives every tile its own btop-like colour, with
         claude in its brand orange.
@@ -72,8 +75,27 @@ async function setup(rest: string[]) {
   }
 }
 
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function runAntigravityHook(eventName?: string) {
+  let out = antigravityHookOutput(eventName);
+  try {
+    const raw = await readStdin();
+    out = await emitAntigravityHook(raw, { eventName });
+  } catch {
+    // never block or fail agy hooks
+  }
+  process.stdout.write(JSON.stringify(out) + '\n');
+}
+
 if (args[0] === 'setup') {
   void setup(args.slice(1));
+} else if (args[0] === 'hook' && args[1] === 'antigravity') {
+  void runAntigravityHook(args[2]);
 } else {
   if (!process.stdin.isTTY) {
     console.error('hivemon needs a real terminal (stdin is not a TTY) of at least 80×24.');

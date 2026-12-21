@@ -66,8 +66,9 @@ const sessionId = (attrs: Record<string, string>): string =>
   attrs['session.id'] || attrs['ccr.session.id'] || 'unknown';
 
 /** The name without its agent prefix (`token.usage`), or null when the name
- *  isn't one of ours. Docent mirrors Claude Code's names under its own
- *  prefix (`docent.token.usage`, …). The prefixes live in known-agents.ts. */
+ *  isn't one of ours. Docent and Antigravity mirror Claude Code's names
+ *  under their own prefixes (`docent.token.usage`, `antigravity.token.usage`).
+ *  The prefixes live in known-agents.ts. */
 export function telemetryName(name: string): string | null {
   const prefix = TELEMETRY_PREFIXES.find((p) => name.startsWith(p));
   return prefix ? name.slice(prefix.length) : null;
@@ -243,8 +244,11 @@ export const procKind = (p: AgentProc): AgentKind | null => {
   if (path.includes('.app/contents/macos') || cmd.includes('.app/contents/macos/')) return null;
   const name = p.name.toLowerCase();
   for (const kind of AGENT_KINDS) {
-    const want = KNOWN_AGENTS[kind].process.name;
-    if (name === want || new RegExp(`(^|[\\s/])${want}(\\s|$)`).test(cmd)) return kind;
+    const proc = KNOWN_AGENTS[kind].process;
+    const names = 'aliases' in proc && proc.aliases ? [proc.name, ...proc.aliases] : [proc.name];
+    for (const want of names) {
+      if (name === want || new RegExp(`(^|[\\s/])${want}(\\s|$)`).test(cmd)) return kind;
+    }
   }
   return null;
 };
@@ -455,7 +459,7 @@ export function telemetryHint(
   if (configured) {
     return [
       'no telemetry data yet',
-      'waiting for the first agent — start claude, opencode or docent',
+      'waiting for the first agent — start claude, docent, opencode or agy',
       `listening on 127.0.0.1:${port}`,
     ];
   }

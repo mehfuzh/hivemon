@@ -164,7 +164,7 @@ test('shortModel strips brand, provider and dates, compacts versions', () => {
 });
 
 test('every known agent kind has its own colour slot, distinct in color mode', () => {
-  const kinds = ['claude', 'docent', 'opencode'] as const;
+  const kinds = ['claude', 'docent', 'opencode', 'antigravity'] as const;
   const dark = kinds.map((k) => slotColor(COLOR_THEME, KIND_SLOT[k]));
   const light = kinds.map((k) => slotColor(LIGHT_COLOR_THEME, KIND_SLOT[k]));
   assert.equal(new Set(dark).size, kinds.length);
@@ -367,6 +367,50 @@ test('names from other agents are still ignored', () => {
   const sessions = new Map<string, AgentSession>();
   applyEvents(sessions, [{ name: 'other_tool.user_prompt', timeMs: 1, attrs: { 'session.id': 'x' } }]);
   assert.equal(sessions.size, 0);
+});
+
+test('antigravity.* metrics and events follow the same pattern as claude and docent', () => {
+  const sessions = new Map<string, AgentSession>();
+  const seen = new Map<string, number>();
+  const res = { attributes: [{ key: 'service.name', value: { stringValue: 'antigravity' } }] };
+  const attrs = [{ key: 'session.id', value: { stringValue: '13b4f8f9-da7f-45db-be01-afa5c38449d5' } }];
+  applyMetrics(sessions, parseMetrics({
+    resourceMetrics: [{
+      resource: res,
+      scopeMetrics: [{
+        metrics: [
+          {
+            name: 'antigravity.token.usage',
+            sum: { aggregationTemporality: 2, dataPoints: [{ asInt: '420', attributes: [...attrs, { key: 'model', value: { stringValue: 'gemini-helium-high' } }] }] },
+          },
+        ],
+      }],
+    }],
+  }), seen, 1000);
+  const s = sessions.get('13b4f8f9-da7f-45db-be01-afa5c38449d5')!;
+  assert.equal(s.kind, 'antigravity');
+  assert.equal(s.tokens, 420);
+  assert.equal(s.model, 'gemini-helium-high');
+
+  const ev = (name: string, t: number, extra: Record<string, string> = {}) => parseLogs({
+    resourceLogs: [{
+      resource: res,
+      scopeLogs: [{
+        logRecords: [{
+          timeUnixNano: String(t * 1e6),
+          attributes: [
+            { key: 'event.name', value: { stringValue: name } },
+            ...attrs,
+            ...Object.entries(extra).map(([key, v]) => ({ key, value: { stringValue: v } })),
+          ],
+        }],
+      }],
+    }],
+  });
+  applyEvents(sessions, ev('agent_state', 2000, { state: 'working', reason: 'tool:run_command' }));
+  assert.equal(stateLabel(s), 'working·run_command');
+  applyEvents(sessions, ev('agent_state', 3000, { state: 'error', reason: 'turn_failed' }));
+  assert.equal(stateLabel(s), 'blocked·turn_failed');
 });
 
 test('shortId keeps the part of the id that tells sessions apart', () => {

@@ -64,6 +64,7 @@ test('envScript sets defaults that an existing value overrides', () => {
   assert.equal(run(''), 'http://127.0.0.1:5555 10000');
   assert.equal(run('OTEL_METRIC_EXPORT_INTERVAL=5000'), 'http://127.0.0.1:5555 5000');
   assert.ok(envScript().includes('DOCENT_ENABLE_TELEMETRY:=1'));
+  assert.ok(envScript().includes('ANTIGRAVITY_ENABLE_TELEMETRY:=1'));
 });
 
 test('installSourceLine appends once, separated from existing content', () => {
@@ -152,10 +153,13 @@ test('setup writes env.sh and the rc line, and is idempotent', async () => {
   const r = await setupTelemetry({ shell: '/bin/zsh', home, env });
   assert.equal(r.kind, 'done');
   assert.ok(r.kind === 'done' && r.files[0].change === 'added' && r.savedPort === undefined);
+  assert.equal(r.hooks.change, 'added');
+  assert.ok(await exists(path.join(home, '.gemini/config/hooks.json')));
   assert.equal(await readFile(path.join(home, '.config/hivemon/env.sh'), 'utf8'), envScript());
   assert.equal(await exists(path.join(home, '.config/hivemon/config.json')), false, 'defaults are not saved');
   const r2 = await setupTelemetry({ shell: '/bin/zsh', home, env });
   assert.ok(r2.kind === 'done' && r2.files[0].change === 'present');
+  assert.equal(r2.hooks.change, 'present');
   const content = await readFile(rc, 'utf8');
   assert.equal(content.split('hivemon/env.sh').length - 1, 2, 'one line, path quoted twice');
 });
@@ -209,10 +213,11 @@ test('remove undoes setup', async () => {
   const rc = path.join(home, '.zshrc');
   await writeFile(rc, 'alias ll="ls -l"\n');
   await setupTelemetry({ shell: '/bin/zsh', home, env });
-  assert.deepEqual(await removeTelemetry({ home, env }), { changed: [rc], envRemoved: true });
+  assert.deepEqual(await removeTelemetry({ home, env }), { changed: [rc], envRemoved: true, hooksRemoved: true });
   assert.equal(await readFile(rc, 'utf8'), 'alias ll="ls -l"\n');
   assert.equal(await exists(path.join(home, '.config/hivemon/env.sh')), false);
-  assert.deepEqual(await removeTelemetry({ home, env }), { changed: [], envRemoved: false });
+  assert.equal(await exists(path.join(home, '.gemini/config/hooks.json')), false);
+  assert.deepEqual(await removeTelemetry({ home, env }), { changed: [], envRemoved: false, hooksRemoved: false });
 });
 
 test('setup on macOS bash writes .bashrc and .bash_profile, and remove cleans both', async () => {

@@ -46,7 +46,8 @@ function signalReaches(env: TelemetryEnv, signal: 'METRICS' | 'LOGS', port: numb
 
 /** Is this agent's telemetry actually reaching hivemon (so its telemetry row,
  *  not a discovered pid row, represents it)? The agent's own switch
- *  (CLAUDE_CODE_ENABLE_TELEMETRY=1, DOCENT_ENABLE_TELEMETRY=1) must be on, and
+ *  (CLAUDE_CODE_ENABLE_TELEMETRY=1, DOCENT_ENABLE_TELEMETRY=1,
+ *  ANTIGRAVITY_ENABLE_TELEMETRY=1) must be on, and
  *  alone it is not enough: without an exporter pointed at hivemon no telemetry
  *  row ever appears, and hiding the pid row would drop the session. */
 export function telemetryReachesHivemon(env: TelemetryEnv, port: number, kind: AgentKind): boolean {
