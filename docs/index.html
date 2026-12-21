@@ -634,8 +634,8 @@
     <div class="split">
       <div class="head reveal">
         <div class="eyebrow">04 · Telemetry</div>
-        <h2>Optional: <span class="em">agent</span> telemetry</h2>
-        <p class="sub">Telemetry is an upgrade, not a requirement. Claude Code, docent and antigravity export to hivemon's built-in OTLP receiver for richer session rows — tokens, cost, events, commits and PRs. Run <code>hivemon setup</code> once: it writes these exports to <code>~/.config/hivemon/env.sh</code>, loads that from your <code>~/.zshrc</code> or <code>~/.bashrc</code>, and installs the antigravity hook. <code>hivemon setup --remove</code> undoes it.</p>
+        <h2>Live <span class="em">agent</span> telemetry</h2>
+        <p class="sub">Every session's tokens, cost, events, commits and PRs, streamed live from Claude Code, docent and antigravity into hivemon's built-in OTLP receiver. One command turns it on: <code>hivemon setup</code> writes these exports to <code>~/.config/hivemon/env.sh</code>, loads that from your <code>~/.zshrc</code> or <code>~/.bashrc</code>, and installs the antigravity hook. Skip it and agents still show up from the process table; <code>hivemon setup --remove</code> undoes it.</p>
         <p class="tabs-note">Everything stays on loopback — nothing leaves your machine. Override the port with <code>HIVEMON_OTLP_PORT</code>. A session that exports telemetry is shown once, not twice.</p>
       </div>
       <div class="code-card reveal">
