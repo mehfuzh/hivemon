@@ -8,16 +8,14 @@
  * we tail the transcript of each discovered claude process into its `pid:`
  * row. Parsing is pure; the I/O helpers are small and best-effort.
  */
-import { execFile } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { readdir, readlink, stat } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
-import { homedir } from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { IDLE_AFTER_MS, type AgentSession, type AgentState } from './agents.js';
-
-const execFileAsync = promisify(execFile);
+import { IDLE_AFTER_MS, type AgentState } from '../agents.js';
+import { agentHome } from '../known-agents.js';
+import { MINUTE_MS, processCwd, type UsageBucket } from './base.js';
+import type { Collector } from './types.js';
 
 export interface ClaudeSnapshot {
   state: AgentState;
@@ -33,16 +31,6 @@ export interface ClaudeSnapshot {
    *  fetchClaudeSnapshot — keys the usage history across restarts */
   key?: string;
 }
-
-/** Tokens and cost one model used in one minute (bucket = minute start, ms). */
-export interface UsageBucket {
-  bucket: number;
-  model: string | null;
-  tokens: number;
-  cost: number;
-}
-
-export const MINUTE_MS = 60_000;
 
 const num = (v: unknown): number =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
@@ -145,28 +133,40 @@ export async function readTranscript(file: string, nowMs = Date.now()): Promise<
   return f.finish(nowMs);
 }
 
+/** The fields we use from claude's per-process session file. */
+export interface ClaudeSessionInfo {
+  sessionId: string;
+  cwd: string;
+  status: string;
+  /** what the session is blocked on ("permission prompt"), null when absent */
+  waitingFor: string | null;
+}
+
+/** Read <home>/sessions/<pid>.json, claude's own per-process session file.
+ *  Null when missing or unreadable — never throws. */
+export async function readClaudeSession(pid: number, home: string): Promise<ClaudeSessionInfo | null> {
+  try {
+    const raw = JSON.parse(await readFile(path.join(home, 'sessions', `${pid}.json`), 'utf8'));
+    if (!raw || typeof raw !== 'object') return null;
+    return {
+      sessionId: typeof raw.sessionId === 'string' ? raw.sessionId : '',
+      cwd: typeof raw.cwd === 'string' ? raw.cwd : '',
+      status: typeof raw.status === 'string' ? raw.status : '',
+      waitingFor: typeof raw.waitingFor === 'string' ? raw.waitingFor : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Claude's projects dir (honours CLAUDE_CONFIG_DIR like claude itself). */
 export const projectsDir = (env: NodeJS.ProcessEnv = process.env): string =>
-  path.join(env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude'), 'projects');
+  path.join(agentHome('claude', env)!, 'projects');
 
 /** Project-dir names claude uses for a cwd: slashes → dashes (older) or
  *  every non-alphanumeric → dashes (newer). Try both. */
 export const mungedDirs = (cwd: string): string[] =>
   [...new Set([cwd.replace(/\//g, '-'), cwd.replace(/[^a-zA-Z0-9]/g, '-')])];
-
-/** Working directory of a live process: lsof on macOS, /proc on Linux. */
-export async function processCwd(pid: number): Promise<string | null> {
-  try {
-    if (process.platform === 'darwin') {
-      const { stdout } = await execFileAsync('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn']);
-      const line = stdout.split('\n').find((l) => l.startsWith('n'));
-      return line ? line.slice(1) : null;
-    }
-    return await readlink(`/proc/${pid}/cwd`);
-  } catch {
-    return null;
-  }
-}
 
 /** Newest .jsonl transcript in the project dirs for this cwd, or null. */
 export async function findTranscript(cwd: string, dir = projectsDir()): Promise<string | null> {
@@ -194,18 +194,34 @@ export interface TranscriptCacheEntry {
 }
 
 /** Snapshot for one claude process, re-parsing only when its transcript
- *  changed. Unreadable cwd/file → null (row keeps discovery state). */
+ *  changed. Unreadable cwd/file → null (row keeps discovery state).
+ *  Claude's per-process session file names this process's own transcript;
+ *  only without it do we guess the newest transcript in its cwd. */
 export async function fetchClaudeSnapshot(
   pid: number,
   cache: Map<number, TranscriptCacheEntry>,
   nowMs = Date.now()
 ): Promise<ClaudeSnapshot | null> {
-  const cwd = await processCwd(pid);
-  if (!cwd) return null;
-  const file = await findTranscript(cwd);
-  if (!file) return null;
-  const st = await stat(file).catch(() => null);
-  if (!st) return null;
+  const session = await readClaudeSession(pid, agentHome('claude')!);
+  let st: Awaited<ReturnType<typeof stat>> | null = null;
+  let file: string | null = null;
+  if (session?.sessionId && session.cwd) {
+    for (const name of mungedDirs(session.cwd)) {
+      const candidate = path.join(projectsDir(), name, `${session.sessionId}.jsonl`);
+      st = await stat(candidate).catch(() => null);
+      if (st) { file = candidate; break; }
+    }
+  }
+  if (!file) {
+    // no session file, or its transcript is gone: fall back to the newest
+    const cwd = await processCwd(pid);
+    if (!cwd) return null;
+    file = await findTranscript(cwd);
+    if (!file) return null;
+    st = await stat(file).catch(() => null);
+    if (!st) return null;
+  }
+  if (!file || !st) return null;
   const hit = cache.get(pid);
   let snapshot: ClaudeSnapshot;
   if (hit && hit.file === file && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
@@ -216,6 +232,19 @@ export async function fetchClaudeSnapshot(
     snapshot = { ...parsed, key: `claude:${path.basename(file, '.jsonl')}` };
     cache.set(pid, { file, mtimeMs: st.mtimeMs, size: st.size, snapshot });
   }
+  // claude's own word wins over the transcript's last line. Applied fresh
+  // each scan (the session file is tiny and read every time), never cached.
+  // Any other status, or no session file, falls through to the transcript.
+  if (session?.status === 'waiting') {
+    const why = session.waitingFor === 'permission prompt' ? 'approval' : session.waitingFor ?? 'waiting';
+    return { ...snapshot, state: 'blocked', lastEvent: why };
+  }
+  if (session?.status === 'idle') {
+    return { ...snapshot, state: 'idle', lastEvent: null };
+  }
+  if (session?.status === 'busy') {
+    return { ...snapshot, state: 'working', lastEvent: snapshot.lastEvent ?? 'busy' };
+  }
   // a cached "working" goes stale between writes, same rule as telemetry
   if (snapshot.state === 'working' && nowMs - snapshot.lastActivityAt > IDLE_AFTER_MS) {
     return { ...snapshot, state: 'idle', lastEvent: null };
@@ -223,21 +252,30 @@ export async function fetchClaudeSnapshot(
   return snapshot;
 }
 
-/** Apply a transcript snapshot to the process-discovered row for this pid.
- *  Telemetry rows and other kinds are never touched. */
-export function applyClaudeSnapshot(
-  sessions: Map<string, AgentSession>,
-  pid: number,
-  snap: ClaudeSnapshot,
-  nowMs = Date.now()
-): void {
-  const s = sessions.get(`pid:${pid}`);
-  if (!s || s.kind !== 'claude') return;
-  s.state = snap.state;
-  s.tokens = snap.tokens;
-  s.cost = snap.cost;
-  if (snap.model) s.model = snap.model;
-  s.lastEvent = snap.lastEvent;
-  s.lastActivityAt = nowMs;
-  if (snap.key) s.usage = { key: snap.key, buckets: snap.buckets };
-}
+/** The claude collector: tails each live process's transcript, caching the
+ *  parse per pid until the file changes. */
+const cache = new Map<number, TranscriptCacheEntry>();
+
+export const claudeCollector: Collector = {
+  async snapshot(ctx) {
+    try {
+      const snap = await fetchClaudeSnapshot(ctx.pid, cache, ctx.now);
+      if (!snap) return null;
+      return {
+        state: snap.state,
+        lastEvent: snap.lastEvent,
+        model: snap.model,
+        tokens: snap.tokens,
+        cost: snap.cost,
+        ...(snap.key
+          ? { usage: { key: snap.key, buckets: snap.buckets }, sessionId: snap.key.slice('claude:'.length) }
+          : {}),
+      };
+    } catch {
+      return null;
+    }
+  },
+  forget(pid) {
+    cache.delete(pid);
+  },
+};

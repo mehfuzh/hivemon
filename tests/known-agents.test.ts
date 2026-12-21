@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AGENT_KINDS, ENABLE_VARS, KNOWN_AGENTS, PRICED_KINDS, TELEMETRY_PREFIXES,
-  enableVar, isHelperProcess, kindForService,
+  agentHome, enableVar, isHelperProcess, kindForService,
 } from '../src/lib/known-agents.js';
 import { KIND_SLOT, procKind, telemetryHint } from '../src/lib/agents.js';
 import { parseTelemetryEnv, telemetryReachesHivemon } from '../src/lib/agent-env.js';
 import { COLOR_SLOTS } from '../src/lib/theme.js';
+import { projectsDir } from '../src/lib/collectors/claude.js';
 
 test('the table lists the agents hivemon supports today', () => {
   assert.deepEqual(AGENT_KINDS, ['claude', 'docent', 'opencode', 'copilot', 'codex', 'gemini', 'cursor', 'antigravity']);
@@ -38,6 +39,16 @@ test('helper processes come from the table', () => {
   assert.ok(!isHelperProcess('claude --resume'));
   assert.equal(procKind({ pid: 1, name: 'claude', command: 'claude --chrome-native-host' }), null);
   assert.equal(procKind({ pid: 1, name: 'node', command: '/opt/bin/opencode', params: '' }), 'opencode');
+});
+
+test('codex app-server daemon processes are helpers, not sessions', () => {
+  const daemon = '/Users/x/.codex/packages/app-server-daemon/releases/0.178.0-aarch64-apple-darwin/bin/codex app-server --listen unix:// --analytics-default-enabled --managed-daemon';
+  const loop = '/Users/x/.codex/packages/app-server-daemon/releases/0.178.0-aarch64-apple-darwin/bin/codex app-server daemon pid-update-loop';
+  assert.ok(isHelperProcess(daemon.toLowerCase()));
+  assert.ok(isHelperProcess(loop.toLowerCase()));
+  assert.equal(procKind({ pid: 1, name: 'codex', command: daemon }), null);
+  assert.equal(procKind({ pid: 1, name: 'codex', command: loop }), null);
+  assert.equal(procKind({ pid: 1, name: 'codex', command: 'codex' }), 'codex');
 });
 
 test('each agent is gated on its own switch from the table', () => {
@@ -72,4 +83,43 @@ test('process-only agents are matched but never gated on telemetry', () => {
     assert.equal(enableVar(k), null, k);
     assert.equal(KNOWN_AGENTS[k].slot, 'agents', k);
   }
+});
+
+test('every agent has a local key, and only docent has no local data', () => {
+  for (const kind of AGENT_KINDS) {
+    assert.ok('local' in KNOWN_AGENTS[kind], kind);
+    assert.equal(KNOWN_AGENTS[kind].local === null, kind === 'docent', kind);
+  }
+});
+
+test('agentHome: defaults under home, and env overrides', () => {
+  assert.equal(agentHome('claude', {}, '/h'), '/h/.claude');
+  assert.equal(agentHome('claude', { CLAUDE_CONFIG_DIR: '/c' }, '/h'), '/c');
+  assert.equal(agentHome('copilot', {}, '/h'), '/h/.copilot');
+  assert.equal(agentHome('copilot', { COPILOT_HOME: '/c' }, '/h'), '/c');
+  assert.equal(agentHome('codex', {}, '/h'), '/h/.codex');
+  assert.equal(agentHome('codex', { CODEX_HOME: '/c' }, '/h'), '/c');
+});
+
+test('agentHome: opencode appends sub to XDG_DATA_HOME', () => {
+  assert.equal(agentHome('opencode', {}, '/h'), '/h/.local/share/opencode');
+  assert.equal(agentHome('opencode', { XDG_DATA_HOME: '/x' }, '/h'), '/x/opencode');
+});
+
+test('agentHome: antigravity lives under .gemini', () => {
+  assert.equal(agentHome('antigravity', {}, '/h'), '/h/.gemini/antigravity-cli');
+});
+
+test('agentHome: an empty or whitespace env value falls back to the default', () => {
+  assert.equal(agentHome('claude', { CLAUDE_CONFIG_DIR: '' }, '/h'), '/h/.claude');
+  assert.equal(agentHome('claude', { CLAUDE_CONFIG_DIR: '   ' }, '/h'), '/h/.claude');
+  assert.equal(agentHome('opencode', { XDG_DATA_HOME: '  ' }, '/h'), '/h/.local/share/opencode');
+});
+
+test('agentHome: docent has no local data', () => {
+  assert.equal(agentHome('docent', {}, '/h'), null);
+});
+
+test('projectsDir uses agentHome', () => {
+  assert.equal(projectsDir({ CLAUDE_CONFIG_DIR: '/c' }), '/c/projects');
 });

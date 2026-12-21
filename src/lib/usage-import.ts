@@ -9,7 +9,7 @@
  */
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { projectsDir, readTranscript } from './claude.js';
+import { projectsDir, readTranscript } from './collectors/claude.js';
 import type { SqlDb } from './usage-db.js';
 
 const yieldToUi = () => new Promise<void>((r) => setImmediate(r));
