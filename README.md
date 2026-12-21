@@ -3,9 +3,9 @@
 **hivemon — an agentic process monitor.** A btop-like tiled system monitor for
 your terminal that watches your machine *and* your AI agents in one view:
 CPU, GPU, memory, network, disk and processes as interlocking hexagon
-hives — plus a live **Agents** tile for every `claude`, `opencode` and
-`docent` session on the box, with `copilot`, `codex`, `gemini`,
-`cursor-agent` and `antigravity` listed from the process table.
+hives — plus a live **Agents** tile for every `claude`, `opencode`,
+`docent` and `antigravity` (`agy`) session on the box, with `copilot`,
+`codex`, `gemini` and `cursor-agent` listed from the process table.
 Built with TypeScript, Ink, and systeminformation.
 
 **Website:** [hivemon.dev](https://hivemon.dev) · **Install:** `brew install mehfuzh/tap/hivemon`
@@ -56,13 +56,13 @@ display modes (auto, color).
   and full command line in separate columns, top by CPU; press `f` to filter
   (by command, name, PID or user), `↑`/`↓` to pick a row and `k` to kill it
   (SIGTERM, after a `y/n` confirmation)
-- **Agents** — live AI-agent sessions (claude, opencode, docent) from
-  process discovery, native transcript/server reads, or their
+- **Agents** — live AI-agent sessions (claude, opencode, docent, antigravity)
+  from process discovery, native transcript/server reads, or their
   OpenTelemetry export: one row per session with a status glyph
   (`⬢` working, `⬡` idle, `✓` done, `!` blocked/needs you), model and tokens.
-  copilot, codex, gemini, cursor-agent and antigravity are listed from
-  the process table too, as idle rows with no state or tokens yet (their
-  telemetry can't reach hivemon today). Every agent's facts live in one table,
+  copilot, codex, gemini and cursor-agent are listed from the process table
+  too, as idle rows with no state or tokens yet (their telemetry can't reach
+  hivemon today). Every agent's facts live in one table,
   `src/lib/known-agents.ts`.
   The tile title rolls up the fleet — sessions, how many are blocked, total
   cost and commits/PRs created (`Agents · 2 sessions · 1 blocked · $2.46 ·
@@ -77,7 +77,7 @@ display modes (auto, color).
   Model names are compacted to fit (`claude-sonnet-4-5-20250929` →
   `sonnet-4.5`); only genuinely long names get an ellipsis.
      Each known tool gets its own colour in color mode — claude in its brand orange,
-     docent cyan, opencode green (auto/mono collapses them like every slot).
+     docent cyan, opencode green, antigravity blue (auto/mono collapses them like every slot).
    The rows themselves are the hive: each session's leading hexagon is
    filled in its agent's colour while it's working (`⬢`), amber when
    blocked, hollow grey (`⬡`) when quiet. The Agent activity hive uses the
@@ -109,6 +109,7 @@ display modes (auto, color).
   ```sh
   export CLAUDE_CODE_ENABLE_TELEMETRY=1
   export DOCENT_ENABLE_TELEMETRY=1
+  export ANTIGRAVITY_ENABLE_TELEMETRY=1
   export OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp
   export OTEL_EXPORTER_OTLP_PROTOCOL=http/json
   export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
@@ -119,6 +120,11 @@ display modes (auto, color).
   With the vars set, the tile reads **no telemetry data yet** and waits for
   the first agent, like a fresh analytics setup; without them it shows the
   snippet above.
+  Antigravity CLI (`agy`) does not emit `antigravity.*` OTLP natively;
+  `hivemon setup` installs a `hivemon` hook entry in
+  `~/.gemini/config/hooks.json` that runs `hivemon hook antigravity` to
+  POST lifecycle `agent_state` events and cumulative transcript token totals
+  to the same loopback receiver. `hivemon setup --remove` removes it.
   Other agents that export OTLP over `http/json` with `session.id`
   attributes can join the same tile in a later release.
 

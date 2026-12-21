@@ -18,6 +18,8 @@ export interface KnownAgent {
   process: {
     /** process name, or a whole word in its command line */
     name: string;
+    /** alternate binary names for the same agent (e.g. `agy` for `antigravity`) */
+    aliases?: readonly string[];
     /** helper processes of this agent that aren't sessions (matched
      *  against the lowercased command line) */
     helpers: readonly RegExp[];
@@ -118,14 +120,14 @@ export const KNOWN_AGENTS = {
     priced: false,
   },
   antigravity: {
-    // Antigravity CLI. The `agy` command runs the `antigravity` binary.
-    process: { name: 'antigravity', helpers: [] },
+    // Antigravity CLI. Runs as `antigravity` (Homebrew cask) or `agy` (Linux/installer).
+    process: { name: 'antigravity', aliases: ['agy'], helpers: [] },
     telemetry: {
       serviceName: 'antigravity',
-      prefix: null,
-      gate: { kind: 'never', why: 'not read by hivemon yet' },
+      prefix: 'antigravity.',
+      gate: { kind: 'env', enableVar: 'ANTIGRAVITY_ENABLE_TELEMETRY' },
     },
-    slot: 'agents',
+    slot: 'antigravity',
     priced: false,
   },
 } as const satisfies Record<string, KnownAgent>;

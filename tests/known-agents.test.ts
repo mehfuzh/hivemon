@@ -11,8 +11,8 @@ import { COLOR_SLOTS } from '../src/lib/theme.js';
 test('the table lists the agents hivemon supports today', () => {
   assert.deepEqual(AGENT_KINDS, ['claude', 'docent', 'opencode', 'copilot', 'codex', 'gemini', 'cursor', 'antigravity']);
   assert.deepEqual(PRICED_KINDS, ['claude']);
-  assert.deepEqual(ENABLE_VARS, ['CLAUDE_CODE_ENABLE_TELEMETRY', 'DOCENT_ENABLE_TELEMETRY']);
-  assert.deepEqual(TELEMETRY_PREFIXES, ['claude_code.', 'docent.']);
+  assert.deepEqual(ENABLE_VARS, ['CLAUDE_CODE_ENABLE_TELEMETRY', 'DOCENT_ENABLE_TELEMETRY', 'ANTIGRAVITY_ENABLE_TELEMETRY']);
+  assert.deepEqual(TELEMETRY_PREFIXES, ['claude_code.', 'docent.', 'antigravity.']);
   assert.equal(enableVar('opencode'), null);
 });
 
@@ -27,6 +27,8 @@ test('kindForService maps service.name, defaulting to claude', () => {
   assert.equal(kindForService('claude-code'), 'claude');
   assert.equal(kindForService('docent'), 'docent');
   assert.equal(kindForService('opencode'), 'opencode');
+  assert.equal(kindForService('antigravity'), 'antigravity');
+  assert.equal(kindForService('antigravity-cli'), 'antigravity');
   assert.equal(kindForService(''), 'claude');
   assert.equal(kindForService('something-else'), 'claude');
 });
@@ -68,8 +70,11 @@ test('process-only agents are matched but never gated on telemetry', () => {
   // the Cursor editor and VS Code's Copilot language server are not agents
   assert.equal(kind('Cursor', '/Applications/Cursor.app/Contents/MacOS/Cursor'), null);
   assert.equal(kind('node', '/x/extensions/github.copilot-1.2/dist/copilot-language-server', '--stdio'), null);
-  for (const k of ['copilot', 'codex', 'gemini', 'cursor', 'antigravity'] as const) {
+  assert.equal(kind('agy', 'agy'), 'antigravity');
+  for (const k of ['copilot', 'codex', 'gemini', 'cursor'] as const) {
     assert.equal(enableVar(k), null, k);
     assert.equal(KNOWN_AGENTS[k].slot, 'agents', k);
   }
+  assert.equal(enableVar('antigravity'), 'ANTIGRAVITY_ENABLE_TELEMETRY');
+  assert.equal(KNOWN_AGENTS.antigravity.slot, 'antigravity');
 });

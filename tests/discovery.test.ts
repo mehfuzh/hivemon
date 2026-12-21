@@ -23,10 +23,13 @@ test('discoverAgents labels gemini and antigravity, and skips the Antigravity ID
       path: '/opt/homebrew/Caskroom/antigravity-cli/1.5.29,4984632496750592' },
     { pid: 3, name: 'Antigravity', command: 'Antigravity', params: '',
       path: '/Applications/Antigravity.app/Contents/MacOS' },
+    // Linux/installer binary runs as `agy`
+    { pid: 4, name: 'agy', command: 'agy', params: '', path: '/home/u/.local/bin' },
   ], 1000);
   assert.equal(sessions.get('pid:1')!.kind, 'gemini');
   assert.equal(sessions.get('pid:2')!.kind, 'antigravity');
   assert.equal(sessions.get('pid:3'), undefined);
+  assert.equal(sessions.get('pid:4')!.kind, 'antigravity');
 });
 
 test('discoverAgents labels docent and opencode by their own kind', () => {

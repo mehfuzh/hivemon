@@ -87,13 +87,13 @@ export type ColorSlot =
   /** the hivemon name in the header */
   | 'brand'
   /** per-agent-kind slots: every known tool gets its own colour */
-  | 'claude' | 'docent' | 'opencode'
+  | 'claude' | 'docent' | 'opencode' | 'antigravity'
   /** per-tile slots */
   | TileId;
 
 export const COLOR_SLOTS: ColorSlot[] = [
   'fg', 'muted', 'accent', 'ok', 'warn', 'crit', 'rx', 'tx', 'brand',
-  'claude', 'docent', 'opencode',
+  'claude', 'docent', 'opencode', 'antigravity',
   'cpu', 'gpu', 'mem', 'net', 'disk', 'proc', 'agents', 'activity',
 ];
 
@@ -163,6 +163,7 @@ export const COLOR_THEME: Theme = withSlots(
     claude: CLAUDE_ORANGE,
     docent: 'cyanBright',
     opencode: 'greenBright',
+    antigravity: 'blueBright',
     cpu: 'green',
     gpu: 'magenta',
     mem: 'yellow',
@@ -201,6 +202,7 @@ export const LIGHT_COLOR_THEME: Theme = withSlots(
     claude: CLAUDE_ORANGE_DARK,
     docent: 'cyan',
     opencode: 'green',
+    antigravity: 'blue',
     cpu: 'green',
     gpu: 'magenta',
     mem: 'yellow',
@@ -244,6 +246,7 @@ export const MONO_THEME: Theme = withSlots(
     claude: 'white',
     docent: 'white',
     opencode: 'white',
+    antigravity: 'white',
     cpu: 'white',
     gpu: 'white',
     mem: 'white',
@@ -281,6 +284,7 @@ export const LIGHT_MONO_THEME: Theme = withSlots(
     claude: 'black',
     docent: 'black',
     opencode: 'black',
+    antigravity: 'black',
     cpu: 'black',
     gpu: 'black',
     mem: 'black',

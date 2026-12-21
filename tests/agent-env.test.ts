@@ -73,8 +73,27 @@ test('opencode never counts as exporting, even under the full setup block', () =
   // the bug: an opencode started from a shell with hivemon's setup block
   // passed the claude check, lost its pid row and vanished from the tile —
   // its own OTLP export (logs and traces, no switch) never yields a row
-  const setup = { ...FULL, DOCENT_ENABLE_TELEMETRY: '1' };
+  const setup = { ...FULL, DOCENT_ENABLE_TELEMETRY: '1', ANTIGRAVITY_ENABLE_TELEMETRY: '1' };
   assert.equal(telemetryReachesHivemon(setup, 4318, 'opencode'), false);
   assert.equal(telemetryReachesHivemon(setup, 4318, 'claude'), true);
   assert.equal(telemetryReachesHivemon(setup, 4318, 'docent'), true);
+  assert.equal(telemetryReachesHivemon(setup, 4318, 'antigravity'), true);
+});
+
+test('antigravity is gated on ANTIGRAVITY_ENABLE_TELEMETRY', () => {
+  const { CLAUDE_CODE_ENABLE_TELEMETRY: _, ...otel } = FULL;
+  const agy = { ...otel, ANTIGRAVITY_ENABLE_TELEMETRY: '1' };
+  assert.equal(telemetryReachesHivemon(agy, 4318, 'antigravity'), true);
+  assert.equal(telemetryReachesHivemon(agy, 4318, 'claude'), false);
+  assert.equal(telemetryReachesHivemon(FULL, 4318, 'antigravity'), false);
+  assert.equal(telemetryReachesHivemon({ ANTIGRAVITY_ENABLE_TELEMETRY: '1' }, 4318, 'antigravity'), false);
+  const environ = [
+    'ANTIGRAVITY_ENABLE_TELEMETRY=1',
+    'OTEL_METRICS_EXPORTER=otlp',
+    'OTEL_LOGS_EXPORTER=otlp',
+    'OTEL_EXPORTER_OTLP_PROTOCOL=http/json',
+    'OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318',
+    '',
+  ].join('\0');
+  assert.equal(telemetryReachesHivemon(parseTelemetryEnv(environ), 4318, 'antigravity'), true);
 });
