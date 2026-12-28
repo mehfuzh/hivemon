@@ -28,3 +28,18 @@ export async function processCwd(pid: number): Promise<string | null> {
     return null;
   }
 }
+
+/** When a live process started (ms since epoch), from `ps -o lstart=`.
+ *  Works on macOS and Linux; whole-second precision is all ps gives.
+ *  Null when the process is gone or ps can't answer; never throws. */
+export async function processStartMs(pid: number): Promise<number | null> {
+  try {
+    const { stdout } = await execFileAsync('ps', ['-o', 'lstart=', '-p', String(pid)], {
+      env: { ...process.env, LC_ALL: 'C' }, // the date format follows the locale
+    });
+    const ms = Date.parse(stdout.trim()); // e.g. "Mon Dec 28 15:21:38 2026", local time
+    return Number.isFinite(ms) ? ms : null;
+  } catch {
+    return null;
+  }
+}
