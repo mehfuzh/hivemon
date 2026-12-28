@@ -94,18 +94,22 @@ async function newestRollouts(dir: string, limit: number): Promise<string[]> {
 }
 
 /** The rollout file of a codex process started at `startedAtMs` in `cwd`:
- *  among the newest few rollouts, the one whose session_meta cwd matches
- *  and whose start is closest to the process's, ignoring rollouts from
- *  before the process started (beyond START_TOLERANCE_MS). Null when none
- *  matches; never throws. */
+ *  among the newest few rollouts, the newest one whose session_meta cwd
+ *  matches, ignoring rollouts from before the process started (beyond
+ *  START_TOLERANCE_MS). Newest rather than closest: `/new` starts a later
+ *  rollout in the same process, and that one is the live session. Files
+ *  in `exclude` are skipped — they belong to other processes. Null when
+ *  none matches; never throws. */
 export async function findCodexRollout(
   cwd: string,
   startedAtMs: number,
   dir = codexSessionsDir(),
-  limit = MAX_ROLLOUTS
+  limit = MAX_ROLLOUTS,
+  exclude?: ReadonlySet<string>
 ): Promise<CodexRollout | null> {
   let best: CodexRollout | null = null;
   for (const file of await newestRollouts(dir, limit)) {
+    if (exclude?.has(file)) continue; // another process's session
     const line = await readFirstLine(file);
     if (!line) continue;
     let e: Record<string, any>;
@@ -116,7 +120,8 @@ export async function findCodexRollout(
     if (!Number.isFinite(startedAt)) continue;
     // from before this process existed: another session's rollout
     if (startedAt < startedAtMs - START_TOLERANCE_MS) continue;
-    if (!best || Math.abs(startedAt - startedAtMs) < Math.abs(best.startedAt - startedAtMs)) {
+    // newest wins: /new starts a later rollout in the same process
+    if (!best || startedAt > best.startedAt) {
       best = { file, sessionId: p.session_id, startedAt };
     }
   }
@@ -246,6 +251,10 @@ export function parseCodexRollout(text: string): CodexSnapshot | null {
  *  blocked transition rings the bell — a quick answer shouldn't ring. */
 export const BLOCKED_GRACE_MS = 5_000;
 
+/** How often an idle session's rollout match is re-checked: `/new` starts
+ *  a fresh rollout in the same process, and the row should follow it. */
+export const RESCAN_IDLE_MS = 30_000;
+
 interface RolloutCacheEntry {
   mtimeMs: number;
   size: number;
@@ -255,9 +264,23 @@ interface RolloutCacheEntry {
 /** The codex collector: ties each live process to its rollout by cwd and
  *  start time, then re-parses only when the file changed. Codex writes the
  *  rollout only after the first prompt, so a pid with no match is retried
- *  on every tick until one turns up. */
+ *  on every tick until one turns up. While the session is idle the match
+ *  is re-checked at most every RESCAN_IDLE_MS, so a `/new` rollout started
+ *  by the same process is picked up. */
 const rollouts = new Map<number, CodexRollout>(); // pid -> matched rollout
 const parses = new Map<number, RolloutCacheEntry>(); // pid -> last parse
+const rescans = new Map<number, number>(); // pid -> last idle re-lookup (ms)
+
+/** Rollout files other pids already own: two codex processes can share a
+ *  cwd, and neither may claim the other's session. The scan snapshots all
+ *  pids at once, so a claim checks this again after its last await and
+ *  sets it with no await in between: of two pids that found the same file
+ *  in the same tick, only the first takes it. */
+const takenByOthers = (pid: number): Set<string> => {
+  const taken = new Set<string>();
+  for (const [p, r] of rollouts) if (p !== pid) taken.add(r.file);
+  return taken;
+};
 
 export const codexCollector: Collector = {
   async snapshot(ctx) {
@@ -267,10 +290,34 @@ export const codexCollector: Collector = {
         const cwd = await processCwd(ctx.pid);
         const startedAt = await processStartMs(ctx.pid);
         if (!cwd || startedAt === null) return null;
-        const found = await findCodexRollout(cwd, startedAt, codexSessionsDir(ctx.env));
+        const found = await findCodexRollout(cwd, startedAt, codexSessionsDir(ctx.env), MAX_ROLLOUTS, takenByOthers(ctx.pid));
         if (!found) return null; // no prompt yet — look again next tick
+        // another pid claimed it while this one was searching
+        if (takenByOthers(ctx.pid).has(found.file)) return null;
         rollouts.set(ctx.pid, found);
+        rescans.set(ctx.pid, ctx.now);
         rollout = found;
+      } else if (
+        parses.get(ctx.pid)?.snapshot.state === 'idle' &&
+        ctx.now - (rescans.get(ctx.pid) ?? 0) >= RESCAN_IDLE_MS
+      ) {
+        // idle: /new may have started a newer rollout in this same process
+        rescans.set(ctx.pid, ctx.now);
+        const cwd = await processCwd(ctx.pid);
+        const startedAt = await processStartMs(ctx.pid);
+        if (cwd && startedAt !== null) {
+          const found = await findCodexRollout(cwd, startedAt, codexSessionsDir(ctx.env), MAX_ROLLOUTS, takenByOthers(ctx.pid));
+          if (
+            found &&
+            found.file !== rollout.file &&
+            found.startedAt > rollout.startedAt &&
+            !takenByOthers(ctx.pid).has(found.file) // claimed while searching
+          ) {
+            rollouts.set(ctx.pid, found);
+            parses.delete(ctx.pid);
+            rollout = found;
+          }
+        }
       }
       const st = await stat(rollout.file).catch(() => null);
       if (!st) return null;
@@ -306,5 +353,6 @@ export const codexCollector: Collector = {
   forget(pid) {
     rollouts.delete(pid);
     parses.delete(pid);
+    rescans.delete(pid);
   },
 };

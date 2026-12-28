@@ -5,7 +5,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findCodexRollout, parseCodexRollout, START_TOLERANCE_MS } from '../../src/lib/collectors/codex.js';
+import { codexCollector, findCodexRollout, parseCodexRollout, RESCAN_IDLE_MS, START_TOLERANCE_MS } from '../../src/lib/collectors/codex.js';
+import { processCwd, processStartMs } from '../../src/lib/collectors/base.js';
 
 const HOME = fileURLToPath(new URL('../fixtures/codex', import.meta.url));
 const SESSIONS = path.join(HOME, 'sessions');
@@ -19,12 +20,14 @@ const CWD = '/work/hivemon';
 const metaLine = (id: string, cwd: string, ts: string): string =>
   JSON.stringify({ timestamp: ts, ordinal: 0, type: 'session_meta', payload: { session_id: id, cwd, timestamp: ts } });
 
-async function tmpSessions(t: { after(fn: () => Promise<void>): void }): Promise<{ root: string; day: string }> {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'hivemon-codex-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+async function tmpSessions(t: { after(fn: () => Promise<void>): void }): Promise<{ home: string; root: string; day: string }> {
+  const home = await mkdtemp(path.join(os.tmpdir(), 'hivemon-codex-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  // a real CODEX_HOME layout: the sessions dir sits under the home
+  const root = path.join(home, 'sessions');
   const day = path.join(root, '2026', '12', '21');
   await mkdir(day, { recursive: true });
-  return { root, day };
+  return { home, root, day };
 }
 
 test('findCodexRollout: matches the fixture by start time and cwd', async () => {
@@ -58,13 +61,15 @@ test('findCodexRollout: only the newest few files are considered', async (t) => 
   assert.equal((await findCodexRollout(CWD, START, root, 11))?.file, old);
 });
 
-test('findCodexRollout: closest start wins among rollouts of the same cwd', async (t) => {
+test('findCodexRollout: newest start wins among rollouts of the same cwd', async (t) => {
   const { root, day } = await tmpSessions(t);
   const earlier = path.join(day, 'rollout-2026-12-21T09-00-00-a.jsonl');
   const later = path.join(day, 'rollout-2026-12-21T10-40-00-b.jsonl');
   await writeFile(earlier, metaLine('a', CWD, '2026-12-21T18:21:51.254Z') + '\n');
   await writeFile(later, metaLine('b', CWD, '2026-12-21T18:40:00.000Z') + '\n');
-  const hit = await findCodexRollout(CWD, Date.parse('2026-12-21T18:40:00.000Z'), root);
+  // the process start matches the earlier rollout exactly, but /new's later
+  // rollout is the live session: newest wins over closest
+  const hit = await findCodexRollout(CWD, START, root);
   assert.equal(hit?.file, later);
   assert.equal(hit?.sessionId, 'b');
 });
@@ -144,4 +149,92 @@ test('parseCodexRollout: torn lines are skipped; empty input is null', () => {
   assert.equal(torn.tokens, 202373);
   assert.equal(parseCodexRollout(''), null);
   assert.equal(parseCodexRollout('\n \n'), null);
+});
+
+// --- collector: following /new ---
+
+const evt = (type: string, ts: string): string =>
+  JSON.stringify({ timestamp: ts, type: 'event_msg', payload: { type } });
+
+test('codexCollector: an idle session follows a newer rollout, re-checked at most every 30s', async (t) => {
+  const { home, day } = await tmpSessions(t);
+  // this test process stands in for codex: its real cwd and start time
+  const cwd = await processCwd(process.pid);
+  const start = await processStartMs(process.pid);
+  assert.ok(cwd);
+  assert.ok(start !== null);
+  const tsA = new Date(start + 1_000).toISOString();
+  const tsB = new Date(start + 2_000).toISOString();
+  const a = path.join(day, 'rollout-2026-12-21T10-00-00-a.jsonl');
+  await writeFile(a, metaLine('a', cwd, tsA) + '\n' + evt('task_started', tsA) + '\n' + evt('task_complete', tsA) + '\n');
+  const ctx = { pid: process.pid, command: 'codex', env: { CODEX_HOME: home }, now: Date.now() };
+  t.after(() => codexCollector.forget(process.pid));
+  const first = await codexCollector.snapshot(ctx);
+  assert.equal(first?.state, 'idle');
+  assert.equal(first?.sessionId, 'a');
+  // /new: a newer rollout appears for the same process
+  const b = path.join(day, 'rollout-2026-12-21T11-00-00-b.jsonl');
+  await writeFile(b, metaLine('b', cwd, tsB) + '\n');
+  // too soon to look again: still the old rollout
+  assert.equal((await codexCollector.snapshot({ ...ctx, now: ctx.now + RESCAN_IDLE_MS - 1 }))?.sessionId, 'a');
+  // once the interval passes, the newer rollout wins
+  const next = await codexCollector.snapshot({ ...ctx, now: ctx.now + RESCAN_IDLE_MS });
+  assert.equal(next?.sessionId, 'b');
+  assert.equal(next?.state, 'idle');
+});
+
+test('codexCollector: two pids in one folder keep their own rollouts', async (t) => {
+  const { home, day } = await tmpSessions(t);
+  // the process that spawned this test stands in for an older codex: it
+  // started earlier and shares our cwd, which is what makes rollouts
+  // cross-matchable between the two pids
+  const older = process.ppid;
+  const cwdOld = await processCwd(older);
+  const startOld = await processStartMs(older);
+  const cwdNew = await processCwd(process.pid);
+  const startNew = await processStartMs(process.pid);
+  assert.ok(cwdOld && cwdNew);
+  assert.ok(startOld !== null && startNew !== null);
+  assert.equal(cwdOld, cwdNew);
+  const tsA = new Date(startOld + 1_000).toISOString();
+  const tsB = new Date(Math.max(startOld, startNew) + 2_000).toISOString();
+  const idle = (id: string, cwd: string, ts: string): string =>
+    metaLine(id, cwd, ts) + '\n' + evt('task_started', ts) + '\n' + evt('task_complete', ts) + '\n';
+  const a = path.join(day, 'rollout-2026-12-21T10-00-00-a.jsonl');
+  await writeFile(a, idle('a', cwdOld, tsA));
+  const env = { CODEX_HOME: home };
+  const now = Date.now();
+  t.after(() => { codexCollector.forget(older); codexCollector.forget(process.pid); });
+  const first = await codexCollector.snapshot({ pid: older, command: 'codex', env, now });
+  assert.equal(first?.sessionId, 'a');
+  assert.equal(first?.state, 'idle');
+  // a second codex process in the same folder claims the newer rollout
+  const b = path.join(day, 'rollout-2026-12-21T11-00-00-b.jsonl');
+  await writeFile(b, idle('b', cwdNew, tsB));
+  const second = await codexCollector.snapshot({ pid: process.pid, command: 'codex', env, now });
+  assert.equal(second?.sessionId, 'b');
+  // the older process's idle re-check must not steal the newer pid's rollout
+  const again = await codexCollector.snapshot({ pid: older, command: 'codex', env, now: now + RESCAN_IDLE_MS });
+  assert.equal(again?.sessionId, 'a');
+  assert.equal(again?.state, 'idle');
+});
+
+test('codexCollector: two pids snapshotted at once never claim the same rollout', async (t) => {
+  const { home, day } = await tmpSessions(t);
+  // this test process and its parent share a cwd and both started before
+  // the rollout, so both would match it
+  const cwd = await processCwd(process.pid);
+  const parentCwd = await processCwd(process.ppid);
+  const start = await processStartMs(process.pid);
+  assert.ok(cwd && start !== null);
+  if (parentCwd !== cwd) return t.skip('parent runs in another folder');
+  t.after(() => { codexCollector.forget(process.pid); codexCollector.forget(process.ppid); });
+  const ts = new Date(start + 1_000).toISOString();
+  await writeFile(path.join(day, 'rollout-2026-12-21T10-00-00-shared.jsonl'), metaLine('shared', cwd, ts) + '\n');
+  const ctx = { command: 'codex', env: { CODEX_HOME: home }, now: Date.now() };
+  const [a, b] = await Promise.all([
+    codexCollector.snapshot({ ...ctx, pid: process.pid }),
+    codexCollector.snapshot({ ...ctx, pid: process.ppid }),
+  ]);
+  assert.equal([a, b].filter((s) => s?.sessionId === 'shared').length, 1);
 });
