@@ -1,0 +1,25 @@
+{"type": "session.start", "timestamp": "2026-12-17T22:24:07.308Z", "id": "id-1", "parentId": null, "data": {"sessionId": "11111111-2222-4333-8444-555555555555", "version": 1, "producer": "copilot-agent", "copilotVersion": "1.0.125", "startTime": "2026-12-17T22:24:07.239Z", "context": {"cwd": "/work/demo", "gitRoot": "/work/demo", "repository": "example/demo", "branch": "main"}}}
+{"type": "session.model_change", "timestamp": "2026-12-17T22:24:14.933Z", "id": "id-2", "parentId": "id-1", "data": {"newModel": "auto", "source": "automatic"}}
+{"type": "user.message", "timestamp": "2026-12-17T22:30:16.871Z", "id": "id-3", "parentId": "id-4", "data": {}}
+{"type": "assistant.turn_start", "timestamp": "2026-12-17T22:30:16.888Z", "id": "id-6", "parentId": "id-7", "data": {"turnId": "id-5", "agentMode": "interactive"}}
+{"type": "session.usage_record", "timestamp": "2026-12-17T22:30:48.794Z", "id": "id-8", "parentId": "id-6", "data": {"usage": {"model": "mai-code-2-flash", "inputTokens": 19309, "outputTokens": 29, "cacheReadTokens": 1536, "cacheWriteTokens": 0}}}
+{"type": "assistant.message", "timestamp": "2026-12-17T22:30:48.798Z", "id": "id-9", "parentId": "id-6", "data": {}}
+{"type": "tool.execution_start", "timestamp": "2026-12-17T22:30:48.803Z", "id": "id-11", "parentId": "id-9", "data": {"toolCallId": "id-10", "toolName": "bash", "turnId": "id-5"}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-17T22:30:48.883Z", "id": "id-12", "parentId": "id-11", "data": {"toolCallId": "id-10", "success": true}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-17T22:30:48.890Z", "id": "id-13", "parentId": "id-12", "data": {"turnId": "id-5"}}
+{"type": "assistant.turn_start", "timestamp": "2026-12-17T22:30:48.891Z", "id": "id-15", "parentId": "id-13", "data": {"turnId": "id-14", "agentMode": "interactive"}}
+{"type": "session.usage_record", "timestamp": "2026-12-17T22:30:51.535Z", "id": "id-16", "parentId": "id-15", "data": {"usage": {"model": "mai-code-2-flash", "inputTokens": 19377, "outputTokens": 15, "cacheReadTokens": 18944, "cacheWriteTokens": 0}}}
+{"type": "assistant.message", "timestamp": "2026-12-17T22:30:51.538Z", "id": "id-17", "parentId": "id-15", "data": {}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-17T22:30:51.538Z", "id": "id-18", "parentId": "id-17", "data": {"turnId": "id-14"}}
+{"type": "session.usage_checkpoint", "timestamp": "2026-12-17T22:30:51.542Z", "id": "id-19", "parentId": "id-18", "data": {}}
+{"type": "user.message", "timestamp": "2026-12-17T22:32:31.147Z", "id": "id-20", "parentId": "id-19", "data": {}}
+{"type": "assistant.turn_start", "timestamp": "2026-12-17T22:32:31.151Z", "id": "id-21", "parentId": "id-20", "data": {"turnId": "id-5", "agentMode": "interactive"}}
+{"type": "session.usage_record", "timestamp": "2026-12-17T22:32:36.520Z", "id": "id-22", "parentId": "id-21", "data": {"usage": {"model": "mai-code-2-flash", "inputTokens": 19525, "outputTokens": 31, "cacheReadTokens": 18944, "cacheWriteTokens": 0}}}
+{"type": "assistant.message", "timestamp": "2026-12-17T22:32:36.522Z", "id": "id-23", "parentId": "id-21", "data": {}}
+{"type": "tool.execution_start", "timestamp": "2026-12-17T22:32:36.522Z", "id": "id-25", "parentId": "id-23", "data": {"toolCallId": "id-24", "toolName": "apply_patch", "turnId": "id-5"}}
+{"type": "permission.requested", "timestamp": "2026-12-17T22:32:36.538Z", "id": "id-27", "parentId": "id-25", "data": {"requestId": "id-26", "permissionRequest": {"kind": "write", "toolCallId": "id-24"}, "permissionMode": "manual", "agentMode": "interactive"}}
+{"type": "permission.completed", "timestamp": "2026-12-17T22:33:41.319Z", "id": "id-28", "parentId": "id-27", "data": {"requestId": "id-26", "toolCallId": "id-24", "result": {"kind": "denied-interactively-by-user"}, "decisionSource": "human_response"}}
+{"type": "tool.execution_complete", "timestamp": "2026-12-17T22:33:41.324Z", "id": "id-29", "parentId": "id-28", "data": {"toolCallId": "id-24", "success": false, "error": {"code": "rejected"}}}
+{"type": "assistant.turn_end", "timestamp": "2026-12-17T22:33:41.332Z", "id": "id-30", "parentId": "id-29", "data": {"turnId": "id-5"}}
+{"type": "abort", "timestamp": "2026-12-17T22:33:41.334Z", "id": "id-31", "parentId": "id-30", "data": {"reason": "user_initiated"}}
+{"type": "session.usage_checkpoint", "timestamp": "2026-12-17T22:33:41.335Z", "id": "id-32", "parentId": "id-31", "data": {}}

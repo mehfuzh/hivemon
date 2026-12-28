@@ -38,7 +38,7 @@
     "prepack": "npm run build",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test tests/*.test.ts tests/collectors/*.test.ts",
     "screenshot": "FORCE_COLOR=3 tsx scripts/screenshot.tsx",
     "social": "tsx scripts/social-card.tsx > docs/social-card.svg"
   },

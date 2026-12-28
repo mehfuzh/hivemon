@@ -1,0 +1,13 @@
+{
+  "pid": 4242,
+  "sessionId": "11111111-aaaa-4bbb-8ccc-000000004242",
+  "cwd": "/work/demo",
+  "startedAt": 1797579917856,
+  "version": "2.1.345",
+  "kind": "interactive",
+  "entrypoint": "cli",
+  "name": "demo session",
+  "status": "waiting",
+  "statusUpdatedAt": 1797579954524,
+  "waitingFor": "permission prompt"
+}

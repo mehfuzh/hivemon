@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { PRICED_KINDS, type AgentKind, type AgentSession } from './agents.js';
-import { MINUTE_MS } from './claude.js';
+import { MINUTE_MS } from './collectors/base.js';
 
 /** The slice of node:sqlite's DatabaseSync we use (keeps types portable). */
 export interface SqlDb {
