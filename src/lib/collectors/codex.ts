@@ -10,6 +10,7 @@
  */
 import { open, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import type { AgentState } from '../agents.js';
 import { agentHome } from '../known-agents.js';
 
 /** Codex's sessions dir (honours CODEX_HOME like codex itself). */
@@ -118,4 +119,122 @@ export async function findCodexRollout(
     }
   }
   return best;
+}
+
+export interface CodexSnapshot {
+  state: AgentState;
+  lastEvent: string | null;
+  model: string | null;
+  /** cumulative session tokens, from the last token_count record */
+  tokens: number;
+  sessionId: string | null;
+  /** timestamp of the last rollout record (ms), for staleness */
+  lastActivityAt: number;
+  /** when the pending escalation ask started (ms), null when not blocked */
+  blockedSince: number | null;
+}
+
+/** Does this tool call ask to run outside the sandbox? Codex wraps exec in
+ *  a script (`tools.exec_command({...})`), so the flag usually sits inside
+ *  the call's input/arguments text rather than as a structured field. */
+const ESCALATED_RE = /sandbox_permissions\s*:\s*['"]require_escalated['"]/;
+const isEscalated = (p: Record<string, any>): boolean =>
+  p.sandbox_permissions === 'require_escalated' ||
+  (typeof p.input === 'string' && ESCALATED_RE.test(p.input)) ||
+  (typeof p.arguments === 'string' && ESCALATED_RE.test(p.arguments));
+
+/** Fold a rollout into one snapshot. `task_started` opens a turn (working);
+ *  `task_complete`/`turn_aborted` close it (idle). An open turn stays working
+ *  however long the silence: codex writes nothing while a command runs, and
+ *  always records the turn's end — a staleness check would fake idle mid-build.
+ *  Codex never writes an approval event, but an escalated exec call with no
+ *  output yet is the user being asked — blocked (`approval:exec`, like
+ *  copilot), and `blockedSince` says since when. Only when the turn's
+ *  approvals_reviewer is "user": an auto-reviewer answers those itself.
+ *  Tokens come from the last token_count's cumulative total. Fed one line
+ *  at a time so large rollouts can be streamed. */
+export class RolloutFolder {
+  private sawRecord = false;
+  private sessionId: string | null = null;
+  private model: string | null = null;
+  private tokens = 0;
+  private turnOpen = false;
+  private reviewerIsUser = false;
+  private lastTs = 0;
+  /** call_id → when the escalated call was written (ms) */
+  private escalated = new Map<string, number>();
+
+  add(line: string): void {
+    if (!line.trim()) return;
+    let e: Record<string, any>;
+    try { e = JSON.parse(line); } catch { return; } // torn tail of a live rollout
+    if (!e || typeof e !== 'object') return;
+    const ts = Date.parse(e.timestamp ?? '');
+    if (Number.isFinite(ts)) this.lastTs = Math.max(this.lastTs, ts);
+    const p = e.payload ?? {};
+    switch (e.type) {
+      case 'session_meta':
+        if (typeof p.session_id === 'string') this.sessionId = p.session_id;
+        break;
+      case 'turn_context':
+        if (typeof p.model === 'string') this.model = p.model;
+        this.reviewerIsUser = p.approvals_reviewer === 'user';
+        break;
+      case 'event_msg':
+        if (p.type === 'task_started') {
+          this.turnOpen = true;
+          this.escalated.clear();
+        } else if (p.type === 'task_complete' || p.type === 'turn_aborted') {
+          this.turnOpen = false;
+          // an ended turn isn't waiting on anyone, whatever is still open
+          this.escalated.clear();
+        } else if (p.type === 'token_count') {
+          const total = p.info?.total_token_usage;
+          const t = total?.total_tokens;
+          if (typeof t === 'number' && Number.isFinite(t) && t > 0) this.tokens = t;
+        }
+        break;
+      case 'response_item':
+        if (
+          (p.type === 'custom_tool_call' || p.type === 'function_call') &&
+          (p.name === 'exec' || p.name === 'shell') &&
+          typeof p.call_id === 'string' &&
+          this.reviewerIsUser &&
+          isEscalated(p)
+        ) {
+          this.escalated.set(p.call_id, Number.isFinite(ts) ? ts : this.lastTs);
+        } else if (p.type === 'custom_tool_call_output' || p.type === 'function_call_output') {
+          // answered (approved, declined or failed): no longer asking
+          this.escalated.delete(p.call_id);
+        }
+        break;
+    }
+    this.sawRecord = true;
+  }
+
+  finish(): CodexSnapshot | null {
+    if (!this.sawRecord) return null;
+    let blockedSince: number | null = null;
+    for (const since of this.escalated.values()) {
+      if (blockedSince === null || since < blockedSince) blockedSince = since;
+    }
+    const state: AgentState =
+      blockedSince !== null ? 'blocked' : this.turnOpen ? 'working' : 'idle';
+    return {
+      state,
+      lastEvent: state === 'blocked' ? 'approval:exec' : state === 'working' ? 'turn' : null,
+      model: this.model,
+      tokens: this.tokens,
+      sessionId: this.sessionId,
+      lastActivityAt: this.lastTs,
+      blockedSince,
+    };
+  }
+}
+
+/** Parse a whole rollout held in memory (tests, small files). */
+export function parseCodexRollout(text: string): CodexSnapshot | null {
+  const f = new RolloutFolder();
+  for (const line of text.split('\n')) f.add(line);
+  return f.finish();
 }
