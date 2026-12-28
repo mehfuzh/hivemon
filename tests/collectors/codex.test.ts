@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -217,6 +217,44 @@ test('codexCollector: two pids in one folder keep their own rollouts', async (t)
   const again = await codexCollector.snapshot({ pid: older, command: 'codex', env, now: now + RESCAN_IDLE_MS });
   assert.equal(again?.sessionId, 'a');
   assert.equal(again?.state, 'idle');
+});
+
+test('codexCollector: appended bytes are folded incrementally; a torn tail waits, a shrink restarts', async (t) => {
+  const { home, day } = await tmpSessions(t);
+  const cwd = await processCwd(process.pid);
+  const start = await processStartMs(process.pid);
+  assert.ok(cwd);
+  assert.ok(start !== null);
+  const ts = new Date(start + 1_000).toISOString();
+  const a = path.join(day, 'rollout-2026-12-21T10-00-00-a.jsonl');
+  await writeFile(a, metaLine('a', cwd, ts) + '\n' + evt('task_started', ts) + '\n');
+  const ctx = { pid: process.pid, command: 'codex', env: { CODEX_HOME: home }, now: Date.now() };
+  t.after(() => codexCollector.forget(process.pid));
+  const first = await codexCollector.snapshot(ctx);
+  assert.equal(first?.state, 'working');
+  assert.equal(first?.tokens, 0);
+  // append a token_count plus the start of a torn line: the new tokens
+  // fold onto the kept state (working comes from bytes read earlier)
+  const tokenCount = JSON.stringify({
+    timestamp: ts, type: 'event_msg',
+    payload: { type: 'token_count', info: { total_token_usage: { total_tokens: 1234 } } },
+  });
+  const complete = evt('task_complete', ts);
+  await appendFile(a, tokenCount + '\n' + complete.slice(0, 20));
+  const second = await codexCollector.snapshot(ctx);
+  assert.equal(second?.tokens, 1234);
+  assert.equal(second?.state, 'working'); // torn tail held back
+  // the rest of the line arrives: now the turn closes
+  await appendFile(a, complete.slice(20) + '\n');
+  const third = await codexCollector.snapshot(ctx);
+  assert.equal(third?.state, 'idle');
+  assert.equal(third?.tokens, 1234);
+  // the file shrinks (rewritten from scratch): parse starts over
+  await writeFile(a, metaLine('a', cwd, ts) + '\n');
+  const fourth = await codexCollector.snapshot(ctx);
+  assert.equal(fourth?.sessionId, 'a');
+  assert.equal(fourth?.state, 'idle');
+  assert.equal(fourth?.tokens, 0);
 });
 
 test('codexCollector: two pids snapshotted at once never claim the same rollout', async (t) => {

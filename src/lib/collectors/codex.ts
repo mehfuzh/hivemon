@@ -8,7 +8,7 @@
  * enough to tie a discovered process to its rollout without reading more
  * than one line per candidate file.
  */
-import { open, readdir, readFile, stat } from 'node:fs/promises';
+import { open, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { AgentState } from '../agents.js';
 import { agentHome } from '../known-agents.js';
@@ -255,20 +255,27 @@ export const BLOCKED_GRACE_MS = 5_000;
  *  a fresh rollout in the same process, and the row should follow it. */
 export const RESCAN_IDLE_MS = 30_000;
 
-interface RolloutCacheEntry {
+/** Incremental parse of one rollout: the folder keeps the folded state,
+ *  `offset` counts the bytes of complete lines already fed to it. A torn
+ *  last line is left on disk for the next read. */
+interface RolloutParseState {
+  file: string;
+  folder: RolloutFolder;
+  offset: number;
   mtimeMs: number;
   size: number;
-  snapshot: CodexSnapshot;
+  snapshot: CodexSnapshot | null;
 }
 
 /** The codex collector: ties each live process to its rollout by cwd and
- *  start time, then re-parses only when the file changed. Codex writes the
+ *  start time, then reads only the bytes appended since the last parse —
+ *  rollouts grow large and codex only ever appends. Codex writes the
  *  rollout only after the first prompt, so a pid with no match is retried
  *  on every tick until one turns up. While the session is idle the match
  *  is re-checked at most every RESCAN_IDLE_MS, so a `/new` rollout started
  *  by the same process is picked up. */
 const rollouts = new Map<number, CodexRollout>(); // pid -> matched rollout
-const parses = new Map<number, RolloutCacheEntry>(); // pid -> last parse
+const parses = new Map<number, RolloutParseState>(); // pid -> incremental parse
 const rescans = new Map<number, number>(); // pid -> last idle re-lookup (ms)
 
 /** Rollout files other pids already own: two codex processes can share a
@@ -298,7 +305,7 @@ export const codexCollector: Collector = {
         rescans.set(ctx.pid, ctx.now);
         rollout = found;
       } else if (
-        parses.get(ctx.pid)?.snapshot.state === 'idle' &&
+        parses.get(ctx.pid)?.snapshot?.state === 'idle' &&
         ctx.now - (rescans.get(ctx.pid) ?? 0) >= RESCAN_IDLE_MS
       ) {
         // idle: /new may have started a newer rollout in this same process
@@ -321,16 +328,43 @@ export const codexCollector: Collector = {
       }
       const st = await stat(rollout.file).catch(() => null);
       if (!st) return null;
-      const hit = parses.get(ctx.pid);
-      let s: CodexSnapshot;
-      if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
-        s = hit.snapshot;
-      } else {
-        const parsed = parseCodexRollout(await readFile(rollout.file, 'utf8'));
-        if (!parsed) return null;
-        parses.set(ctx.pid, { mtimeMs: st.mtimeMs, size: st.size, snapshot: parsed });
-        s = parsed;
+      let ps = parses.get(ctx.pid);
+      // a different rollout or a shrunken file: the folded state is stale
+      if (!ps || ps.file !== rollout.file || st.size < ps.size) {
+        ps = { file: rollout.file, folder: new RolloutFolder(), offset: 0, mtimeMs: -1, size: -1, snapshot: null };
+        parses.set(ctx.pid, ps);
       }
+      if (ps.mtimeMs !== st.mtimeMs || ps.size !== st.size) {
+        const fh = await open(rollout.file, 'r');
+        try {
+          const len = Math.max(0, st.size - ps.offset);
+          const buf = Buffer.alloc(len);
+          let got = 0;
+          while (got < len) {
+            const { bytesRead } = await fh.read(buf, got, len - got, ps.offset + got);
+            if (!bytesRead) break;
+            got += bytesRead;
+          }
+          const chunk = buf.subarray(0, got);
+          // feed only complete lines; a torn tail waits for the next read.
+          // 0x0a never occurs inside a multi-byte UTF-8 sequence, so
+          // cutting the buffer at a newline is safe.
+          const nl = chunk.lastIndexOf(0x0a);
+          if (nl >= 0) {
+            for (const line of chunk.subarray(0, nl + 1).toString('utf8').split('\n')) {
+              ps.folder.add(line);
+            }
+            ps.offset += nl + 1;
+          }
+        } finally {
+          await fh.close().catch(() => {});
+        }
+        ps.mtimeMs = st.mtimeMs;
+        ps.size = st.size;
+        ps.snapshot = ps.folder.finish();
+      }
+      const s = ps.snapshot;
+      if (!s) return null; // nothing complete on disk yet
       // hold blocked back until the ask has been pending a while — decided
       // per tick, not cached, so it flips even when the file is unchanged
       let state = s.state;
