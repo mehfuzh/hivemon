@@ -128,6 +128,76 @@ export async function findCodexRollout(
   return best;
 }
 
+/** How close the mtime of a thread's reference file must be to the
+ *  process start for a resumed session to count as that process's. */
+export const OPEN_TOLERANCE_MS = 5_000;
+
+/** The rollout under `dir` whose name ends with the thread id, newest day
+ *  folders first. Null when there is none; never throws. */
+async function rolloutById(dir: string, id: string): Promise<string | null> {
+  const suffix = `-${id}.jsonl`;
+  const sorted = async (p: string): Promise<string[]> => {
+    try {
+      return (await readdir(p)).sort().reverse();
+    } catch {
+      return [];
+    }
+  };
+  for (const y of await sorted(dir)) {
+    for (const m of await sorted(path.join(dir, y))) {
+      for (const d of await sorted(path.join(dir, y, m))) {
+        const hit = (await sorted(path.join(dir, y, m, d))).find((f) => f.startsWith('rollout-') && f.endsWith(suffix));
+        if (hit) return path.join(dir, y, m, d, hit);
+      }
+    }
+  }
+  return null;
+}
+
+/** The rollout of a resumed codex session. `codex resume` keeps appending
+ *  to the old rollout, whose session_meta is older than the process, so
+ *  findCodexRollout skips it. Codex touches
+ *  `<home>/tui-thread-reference-capabilities/<thread-id>` when a TUI opens
+ *  a thread, new or resumed, so the file touched when the process started
+ *  names its thread. Only a thread whose rollout matches `cwd` counts:
+ *  another folder's session is never this process's. Files in `exclude`
+ *  are skipped. Null when nothing
+ *  matches; never throws. */
+export async function findResumedRollout(
+  home: string,
+  cwd: string,
+  startedAtMs: number,
+  exclude?: ReadonlySet<string>
+): Promise<CodexRollout | null> {
+  const refs = path.join(home, 'tui-thread-reference-capabilities');
+  let ids: string[];
+  try {
+    ids = await readdir(refs);
+  } catch {
+    return null;
+  }
+  const opened: Array<{ id: string; gap: number }> = [];
+  for (const id of ids) {
+    const st = await stat(path.join(refs, id)).catch(() => null);
+    const gap = st ? Math.abs(st.mtimeMs - startedAtMs) : Infinity;
+    if (gap <= OPEN_TOLERANCE_MS) opened.push({ id, gap });
+  }
+  let best: (CodexRollout & { gap: number }) | null = null;
+  for (const { id, gap } of opened) {
+    const file = await rolloutById(path.join(home, 'sessions'), id);
+    if (!file || exclude?.has(file)) continue;
+    const line = await readFirstLine(file);
+    let p: Record<string, any> | null = null;
+    try { p = line ? JSON.parse(line)?.payload ?? null : null; } catch { /* torn header */ }
+    if (!p || typeof p.session_id !== 'string') continue;
+    const startedAt = Date.parse(p.timestamp ?? '');
+    if (!Number.isFinite(startedAt)) continue;
+    if (p.cwd !== cwd) continue; // another folder's session
+    if (!best || gap < best.gap) best = { file, sessionId: p.session_id, startedAt, gap };
+  }
+  return best && { file: best.file, sessionId: best.sessionId, startedAt: best.startedAt };
+}
+
 export interface CodexSnapshot {
   state: AgentState;
   lastEvent: string | null;
@@ -297,7 +367,10 @@ export const codexCollector: Collector = {
         const cwd = await processCwd(ctx.pid);
         const startedAt = await processStartMs(ctx.pid);
         if (!cwd || startedAt === null) return null;
-        const found = await findCodexRollout(cwd, startedAt, codexSessionsDir(ctx.env), MAX_ROLLOUTS, takenByOthers(ctx.pid));
+        const taken = takenByOthers(ctx.pid);
+        const found =
+          (await findCodexRollout(cwd, startedAt, codexSessionsDir(ctx.env), MAX_ROLLOUTS, taken)) ??
+          (await findResumedRollout(path.dirname(codexSessionsDir(ctx.env)), cwd, startedAt, taken));
         if (!found) return null; // no prompt yet — look again next tick
         // another pid claimed it while this one was searching
         if (takenByOthers(ctx.pid).has(found.file)) return null;

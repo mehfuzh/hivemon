@@ -1,11 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { codexCollector, findCodexRollout, parseCodexRollout, RESCAN_IDLE_MS, START_TOLERANCE_MS } from '../../src/lib/collectors/codex.js';
+import {
+  codexCollector,
+  findCodexRollout,
+  findResumedRollout,
+  OPEN_TOLERANCE_MS,
+  parseCodexRollout,
+  RESCAN_IDLE_MS,
+  START_TOLERANCE_MS,
+} from '../../src/lib/collectors/codex.js';
 import { processCwd, processStartMs } from '../../src/lib/collectors/base.js';
 
 const HOME = fileURLToPath(new URL('../fixtures/codex', import.meta.url));
@@ -255,6 +263,82 @@ test('codexCollector: appended bytes are folded incrementally; a torn tail waits
   assert.equal(fourth?.sessionId, 'a');
   assert.equal(fourth?.state, 'idle');
   assert.equal(fourth?.tokens, 0);
+});
+
+// --- resumed sessions ---
+
+/** A thread's reference file, touched at `ms` as codex does when a TUI opens it. */
+async function touchRef(home: string, id: string, ms: number): Promise<string> {
+  const refs = path.join(home, 'tui-thread-reference-capabilities');
+  await mkdir(refs, { recursive: true });
+  const ref = path.join(refs, id);
+  await writeFile(ref, '');
+  await utimes(ref, new Date(ms), new Date(ms));
+  return ref;
+}
+
+test('findResumedRollout: the thread opened when the process started names its old rollout', async (t) => {
+  const { home, day } = await tmpSessions(t);
+  const thread = '01a2be6f-40f2-7f60-80e4-20f0755bd436';
+  const resumed = path.join(day, `rollout-2026-12-21T09-00-00-${thread}.jsonl`);
+  await writeFile(resumed, metaLine(thread, CWD, '2026-12-21T09:00:00.000Z') + '\n');
+  const start = Date.parse('2026-12-21T12:00:00.000Z'); // resumed hours later
+  await touchRef(home, thread, start + 400);
+  // the normal match skips it: its session_meta is older than the process
+  assert.equal(await findCodexRollout(CWD, start, path.join(home, 'sessions')), null);
+  const hit = await findResumedRollout(home, CWD, start);
+  assert.equal(hit?.file, resumed);
+  assert.equal(hit?.sessionId, thread);
+  assert.equal(hit?.startedAt, Date.parse('2026-12-21T09:00:00.000Z'));
+  // another process already holds it
+  assert.equal(await findResumedRollout(home, CWD, start, new Set([resumed])), null);
+  // opened too long before or after this process started
+  assert.equal(await findResumedRollout(home, CWD, start + OPEN_TOLERANCE_MS + 1_000), null);
+  assert.equal(await findResumedRollout(home, CWD, start - OPEN_TOLERANCE_MS - 1_000), null);
+});
+
+test('findResumedRollout: a new thread with no rollout yet, or no reference folder, finds nothing', async (t) => {
+  const { home } = await tmpSessions(t);
+  const start = Date.parse('2026-12-21T12:00:00.000Z');
+  assert.equal(await findResumedRollout(home, CWD, start), null);
+  await touchRef(home, '01a2bf00-0000-7000-8000-000000000000', start);
+  assert.equal(await findResumedRollout(home, CWD, start), null);
+});
+
+test('findResumedRollout: a thread from another folder is never matched', async (t) => {
+  const { home, day } = await tmpSessions(t);
+  const start = Date.parse('2026-12-21T12:00:00.000Z');
+  const here = 'aaaaaaaa-0000-7000-8000-000000000001';
+  const there = 'bbbbbbbb-0000-7000-8000-000000000002';
+  await writeFile(path.join(day, `rollout-2026-12-21T09-00-00-${there}.jsonl`), metaLine(there, '/elsewhere', '2026-12-21T09:00:00.000Z') + '\n');
+  await touchRef(home, there, start); // opened right at the start, but elsewhere
+  assert.equal(await findResumedRollout(home, CWD, start), null);
+  await writeFile(path.join(day, `rollout-2026-12-21T08-00-00-${here}.jsonl`), metaLine(here, CWD, '2026-12-21T08:00:00.000Z') + '\n');
+  await touchRef(home, here, start + 2_000);
+  assert.equal((await findResumedRollout(home, CWD, start))?.sessionId, here);
+});
+
+test('codexCollector: a resumed session shows its old rollout and follows what it appends', async (t) => {
+  const { home, day } = await tmpSessions(t);
+  // this test process stands in for `codex resume`: its own cwd and start time
+  const cwd = await processCwd(process.pid);
+  const start = await processStartMs(process.pid);
+  assert.ok(cwd);
+  assert.ok(start !== null);
+  t.after(() => codexCollector.forget(process.pid));
+  const thread = 'cccccccc-0000-7000-8000-000000000003';
+  const old = new Date(start - 3_600_000).toISOString();
+  const file = path.join(day, `rollout-2026-12-21T07-00-00-${thread}.jsonl`);
+  await writeFile(file, metaLine(thread, cwd, old) + '\n' + evt('task_started', old) + '\n' + evt('task_complete', old) + '\n');
+  await touchRef(home, thread, start);
+  const ctx = { pid: process.pid, command: 'codex', env: { CODEX_HOME: home }, now: Date.now() };
+  const first = await codexCollector.snapshot(ctx);
+  assert.equal(first?.sessionId, thread);
+  assert.equal(first?.state, 'idle');
+  // the resumed session's next turn is appended to the same file
+  const now = new Date().toISOString();
+  await appendFile(file, evt('task_started', now) + '\n');
+  assert.equal((await codexCollector.snapshot({ ...ctx, now: Date.now() }))?.state, 'working');
 });
 
 test('codexCollector: two pids snapshotted at once never claim the same rollout', async (t) => {
