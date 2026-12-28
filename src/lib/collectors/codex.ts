@@ -8,10 +8,12 @@
  * enough to tie a discovered process to its rollout without reading more
  * than one line per candidate file.
  */
-import { open, readdir } from 'node:fs/promises';
+import { open, readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { AgentState } from '../agents.js';
 import { agentHome } from '../known-agents.js';
+import { processCwd, processStartMs } from './base.js';
+import type { Collector } from './types.js';
 
 /** Codex's sessions dir (honours CODEX_HOME like codex itself). */
 export const codexSessionsDir = (env: NodeJS.ProcessEnv = process.env): string =>
@@ -238,3 +240,71 @@ export function parseCodexRollout(text: string): CodexSnapshot | null {
   for (const line of text.split('\n')) f.add(line);
   return f.finish();
 }
+
+/** How long an escalation must sit unanswered before the row shows blocked.
+ *  The parser's read is a guess (codex writes no approval event), and every
+ *  blocked transition rings the bell — a quick answer shouldn't ring. */
+export const BLOCKED_GRACE_MS = 5_000;
+
+interface RolloutCacheEntry {
+  mtimeMs: number;
+  size: number;
+  snapshot: CodexSnapshot;
+}
+
+/** The codex collector: ties each live process to its rollout by cwd and
+ *  start time, then re-parses only when the file changed. Codex writes the
+ *  rollout only after the first prompt, so a pid with no match is retried
+ *  on every tick until one turns up. */
+const rollouts = new Map<number, CodexRollout>(); // pid -> matched rollout
+const parses = new Map<number, RolloutCacheEntry>(); // pid -> last parse
+
+export const codexCollector: Collector = {
+  async snapshot(ctx) {
+    try {
+      let rollout = rollouts.get(ctx.pid);
+      if (!rollout) {
+        const cwd = await processCwd(ctx.pid);
+        const startedAt = await processStartMs(ctx.pid);
+        if (!cwd || startedAt === null) return null;
+        const found = await findCodexRollout(cwd, startedAt, codexSessionsDir(ctx.env));
+        if (!found) return null; // no prompt yet — look again next tick
+        rollouts.set(ctx.pid, found);
+        rollout = found;
+      }
+      const st = await stat(rollout.file).catch(() => null);
+      if (!st) return null;
+      const hit = parses.get(ctx.pid);
+      let s: CodexSnapshot;
+      if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
+        s = hit.snapshot;
+      } else {
+        const parsed = parseCodexRollout(await readFile(rollout.file, 'utf8'));
+        if (!parsed) return null;
+        parses.set(ctx.pid, { mtimeMs: st.mtimeMs, size: st.size, snapshot: parsed });
+        s = parsed;
+      }
+      // hold blocked back until the ask has been pending a while — decided
+      // per tick, not cached, so it flips even when the file is unchanged
+      let state = s.state;
+      let lastEvent = s.lastEvent;
+      if (state === 'blocked' && (s.blockedSince === null || ctx.now - s.blockedSince < BLOCKED_GRACE_MS)) {
+        state = 'working';
+        lastEvent = 'turn';
+      }
+      return {
+        state,
+        lastEvent,
+        model: s.model,
+        tokens: s.tokens,
+        sessionId: s.sessionId ?? rollout.sessionId,
+      };
+    } catch {
+      return null;
+    }
+  },
+  forget(pid) {
+    rollouts.delete(pid);
+    parses.delete(pid);
+  },
+};

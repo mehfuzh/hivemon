@@ -3,6 +3,7 @@
  *  until it gets an entry here (null = discovery/telemetry only). */
 import type { AgentKind } from '../known-agents.js';
 import { claudeCollector } from './claude.js';
+import { codexCollector } from './codex.js';
 import { copilotCollector } from './copilot.js';
 import { opencodeCollector } from './opencode.js';
 import type { Collector } from './types.js';
@@ -14,7 +15,7 @@ export const COLLECTORS: Record<AgentKind, Collector | null> = {
   docent: null,
   opencode: opencodeCollector,
   copilot: copilotCollector,
-  codex: null,
+  codex: codexCollector,
   gemini: null,
   cursor: null,
   antigravity: null,

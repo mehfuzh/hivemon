@@ -156,7 +156,8 @@ telemetry configured:
 | Copilot | state including blocked on approvals and plan review (reported), model, tokens |
 | opencode | state including blocked on approvals and questions (reported), only when started with `--port` |
 | Docent | listed as running. State including blocked once `hivemon setup` turns on its telemetry |
-| codex, gemini, cursor, antigravity | listed as running, with no state yet |
+| Codex | state including blocked on escalated commands (inferred from its rollout), model, tokens |
+| gemini, cursor, antigravity | listed as running, with no state yet |
 
 `hivemon setup` turns on telemetry for Claude Code and Docent.
 
