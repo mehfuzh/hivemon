@@ -140,7 +140,8 @@ export const KNOWN_AGENTS = {
     },
     slot: 'agents',
     priced: false,
-    // match: newest thread for the process's cwd
+    // match: the process's start time and cwd against session_meta, the
+    // first line of each rollout
     local: {
       home: { env: 'CODEX_HOME', dir: '.codex' },
       sessions: { path: 'sessions', format: 'jsonl' },
