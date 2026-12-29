@@ -1,0 +1,41 @@
+user:
+<user_query>
+which file defines the cursor row kind
+</user_query>
+
+assistant:
+[Thinking] 
+I'll grep for the cursor entry in the known-agents registry.
+[Tool call] Shell
+  command: grep -nE "cursor" src/lib/known-agents.ts | head -20
+  description: Find cursor entries in known-agents
+  working_directory: /work/hivemon
+  block_until_ms: 30000
+
+[Tool result] Shell
+
+assistant:
+[Thinking] 
+The cursor kind is declared in src/lib/known-agents.ts alongside claude, codex, and copilot.
+Cursor is declared with `process.name = 'cursor-agent'` and `home.dir = '.cursor'`. The registry will pick it up automatically; what we need next is a collector that knows how to read its transcript file.
+
+user:
+<user_query>
+show me the open-turn detection rule
+</user_query>
+
+assistant:
+[Thinking] 
+I'll point at the existing codex open-turn rule as the reference, since cursor will follow the same shape.
+[Tool call] Shell
+  command: grep -nE 'turnOpen|task_started|task_complete' src/lib/collectors/codex.ts | head -20
+  description: Show how codex tracks open turns
+  working_directory: /work/hivemon
+  block_until_ms: 30000
+
+[Tool result] Shell
+
+assistant:
+[Thinking] 
+Codex folds a turn on `task_started` and clears it on `task_complete` / `turn_aborted`. Cursor's `.txt` format has no equivalent events, so we'll fall back to "user query with no following assistant reply" as the working signal — same shape, different trigger.
+For cursor the heuristic is: the last `user:` block whose `<user_query>` is not followed by an `assistant:` line marks an open turn. Anything after that is the live, still-typing state.
