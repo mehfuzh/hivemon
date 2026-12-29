@@ -1,5 +1,9 @@
-import { readdir, stat } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import type { AgentState } from '../agents.js';
+import { agentHome } from '../known-agents.js';
+import { hasChildStartedAfter, processCwd, processStartMs } from './base.js';
+import type { Collector } from './types.js';
 
 /**
  * Cursor's project folder slug for a given absolute cwd.
@@ -135,3 +139,92 @@ export function parseCursorTranscript(text: string): CursorActivity {
   }
   return 'idle';
 }
+
+/** How often an idle cursor session's transcript match is re-checked: a new
+ *  chat in the same project writes a fresh .txt, and the row should follow it. */
+export const CURSOR_RESCAN_IDLE_MS = 30_000;
+
+interface CursorParseState {
+  mtimeMs: number;
+  size: number;
+  activity: CursorActivity;
+}
+
+/** The cursor collector: ties each live process to its transcript by cwd and
+ *  start time, then re-reads only when the file's size or mtime changes.
+ *  Unlike codex's append-only rollouts, cursor rewrites each transcript
+ *  whole on every update, so there is no incremental offset to track —
+ *  reading the file in full whenever its stat changes is the whole story.
+ *  While the session is idle the match is re-checked at most every
+ *  CURSOR_RESCAN_IDLE_MS, so a new chat started in the same project by the
+ *  same process is picked up and the cached parse is dropped. */
+const matches = new Map<number, string>(); // pid -> transcript file
+const cached = new Map<number, CursorParseState>(); // pid -> last parse
+const rescans = new Map<number, number>(); // pid -> last idle re-lookup (ms)
+
+export const cursorCollector: Collector = {
+  async snapshot(ctx) {
+    try {
+      const home = agentHome('cursor', ctx.env);
+      if (!home) return null;
+      let file = matches.get(ctx.pid);
+      if (!file) {
+        const cwd = await processCwd(ctx.pid);
+        const startedAtMs = await processStartMs(ctx.pid);
+        if (!cwd || startedAtMs === null) return null;
+        const found = await findCursorTranscript(home, cwd, startedAtMs);
+        if (!found) return null; // no chat yet — look again next tick
+        matches.set(ctx.pid, found);
+        rescans.set(ctx.pid, ctx.now);
+        file = found;
+      } else if (
+        cached.get(ctx.pid)?.activity === 'idle' &&
+        ctx.now - (rescans.get(ctx.pid) ?? 0) >= CURSOR_RESCAN_IDLE_MS
+      ) {
+        // idle: a new chat may have started in this same process/project
+        rescans.set(ctx.pid, ctx.now);
+        const cwd = await processCwd(ctx.pid);
+        const startedAtMs = await processStartMs(ctx.pid);
+        if (cwd && startedAtMs !== null) {
+          const found = await findCursorTranscript(home, cwd, startedAtMs);
+          if (found && found !== file) {
+            matches.set(ctx.pid, found);
+            cached.delete(ctx.pid);
+            file = found;
+          }
+        }
+      }
+      const st = await stat(file).catch(() => null);
+      if (!st) return null;
+      let ps = cached.get(ctx.pid);
+      // size or mtime moved: the file was rewritten, re-parse the whole thing
+      if (!ps || ps.mtimeMs !== st.mtimeMs || ps.size !== st.size) {
+        const text = await readFile(file, 'utf8').catch(() => '');
+        ps = { mtimeMs: st.mtimeMs, size: st.size, activity: parseCursorTranscript(text) };
+        cached.set(ctx.pid, ps);
+      }
+      // If the transcript tail is idle but the cursor-agent pid has a child
+      // started after the transcript's last write (e.g. a long Shell command
+      // that hasn't finished yet), the tool hasn't been written to the
+      // transcript yet — bump to working. Children that predate the
+      // transcript (long-running helpers like `sh` + node that the agent
+      // spawned before the last rewrite) don't count as evidence of current
+      // work, so we pass the cached mtime as the cutoff.
+      let activity = ps.activity;
+      if (activity === 'idle' && (await hasChildStartedAfter(ctx.pid, ps.mtimeMs))) {
+        activity = 'working';
+      }
+      return {
+        state: activity,
+        lastEvent: activity === 'working' ? 'turn' : null,
+      };
+    } catch {
+      return null;
+    }
+  },
+  forget(pid) {
+    matches.delete(pid);
+    cached.delete(pid);
+    rescans.delete(pid);
+  },
+};

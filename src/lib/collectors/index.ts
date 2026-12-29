@@ -5,6 +5,7 @@ import type { AgentKind } from '../known-agents.js';
 import { claudeCollector } from './claude.js';
 import { codexCollector } from './codex.js';
 import { copilotCollector } from './copilot.js';
+import { cursorCollector } from './cursor.js';
 import { opencodeCollector } from './opencode.js';
 import type { Collector } from './types.js';
 
@@ -17,6 +18,6 @@ export const COLLECTORS: Record<AgentKind, Collector | null> = {
   copilot: copilotCollector,
   codex: codexCollector,
   gemini: null,
-  cursor: null,
+  cursor: cursorCollector,
   antigravity: null,
 };

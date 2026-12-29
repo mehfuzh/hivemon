@@ -22,7 +22,7 @@ export interface LocalData {
    *  `sub` is appended to the env value (for XDG-style vars such as XDG_DATA_HOME). */
   home: { env: string | null; sub?: string; dir: string };
   /** session data under home, and its shape */
-  sessions: { path: string; format: 'jsonl' | 'json' | 'sqlite' };
+  sessions: { path: string; format: 'jsonl' | 'json' | 'sqlite' | 'txt' };
   /** how a running process is matched to its session: `port` means the
    *  process's own local server, found through its --port flag */
   match: 'pid-file' | 'pid-lock' | 'cwd' | 'port';
@@ -175,9 +175,14 @@ export const KNOWN_AGENTS = {
     },
     slot: 'agents',
     priced: false,
+    // match: per-chat .txt transcripts under
+    // projects/<cwd-slug>/agent-transcripts, picked by birthtime/mtime against
+    // the process's startedAtMs. blocked stays `unknown` — cursor doesn't
+    // surface a "waiting on you" signal in the transcript, so the row never
+    // shows `!`.
     local: {
       home: { env: null, dir: '.cursor' },
-      sessions: { path: 'projects', format: 'jsonl' },
+      sessions: { path: 'projects', format: 'txt' },
       match: 'cwd',
       blocked: 'unknown',
     },
