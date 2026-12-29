@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, utimes, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, utimes, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { cursorProjectSlug, findCursorTranscript } from '../../src/lib/collectors/cursor.js';
+import { fileURLToPath } from 'node:url';
+import {
+  cursorProjectSlug,
+  findCursorTranscript,
+  parseCursorTranscript,
+} from '../../src/lib/collectors/cursor.js';
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
 
@@ -88,4 +93,68 @@ test('findCursorTranscript: an old untouched transcript is ignored', async () =>
     // neither birthtime nor mtime is after startedAtMs (untouched, both at file creation)
     assert.equal(await findCursorTranscript(dir, '/home/dev/src/app', Date.now() + 60_000), null);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+const CURSOR_FIXTURE_HOME = fileURLToPath(
+  new URL('../fixtures/cursor', import.meta.url),
+);
+const TRANSCRIPT_DIR = path.join(
+  CURSOR_FIXTURE_HOME,
+  'projects',
+  'work-hivemon',
+  'agent-transcripts',
+);
+const readFixture = (name: string) => readFile(path.join(TRANSCRIPT_DIR, name), 'utf8');
+
+test('parseCursorTranscript: fixture with a final plain-text assistant reply is idle', async () => {
+  const text = await readFixture('00000000-0000-4000-8000-000000000001.txt');
+  assert.equal(parseCursorTranscript(text), 'idle');
+});
+
+test('parseCursorTranscript: fixture ending in a plain-text assistant summary is idle', async () => {
+  const text = await readFixture('00000000-0000-4000-8000-000000000002.txt');
+  assert.equal(parseCursorTranscript(text), 'idle');
+});
+
+test('parseCursorTranscript: fixture whose last user query has no following assistant reply is working', async () => {
+  const text = await readFixture('00000000-0000-4000-8000-000000000003.txt');
+  assert.equal(parseCursorTranscript(text), 'working');
+});
+
+test('parseCursorTranscript: an assistant block ending on [Tool result] is working', () => {
+  const text = [
+    'user:',
+    '<user_query>',
+    'do the thing',
+    '</user_query>',
+    '',
+    'assistant:',
+    '[Thinking] ',
+    'Calling the shell now.',
+    '[Tool call] Shell',
+    '  command: echo hi',
+    '',
+    '[Tool result] Shell',
+    '',
+  ].join('\n');
+  assert.equal(parseCursorTranscript(text), 'working');
+});
+
+test('parseCursorTranscript: an empty string is idle', () => {
+  assert.equal(parseCursorTranscript(''), 'idle');
+});
+
+test('parseCursorTranscript: an assistant block ending on an indented tool-call argument is working', () => {
+  const text = [
+    'user:',
+    '<user_query>',
+    'read the file',
+    '</user_query>',
+    '',
+    'assistant:',
+    'I\'ll read it now.',
+    '[Tool call] Read',
+    '  path: /tmp/example.txt',
+  ].join('\n');
+  assert.equal(parseCursorTranscript(text), 'working');
 });
