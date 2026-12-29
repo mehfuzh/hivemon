@@ -1,0 +1,16 @@
+[
+  {
+    "session_id": "17226deb-e458-45fb-b317-9d5f9abfd373",
+    "pid": 4242,
+    "pid_start": 1798533820811926,
+    "cwd": "/work/hivemon",
+    "opened_at": "2026-12-29T08:44:23.538581Z"
+  },
+  {
+    "session_id": "a3f5d8c1-7b2e-4f6a-9d4c-1e8b5f2a3c7d",
+    "pid": 4243,
+    "pid_start": 1798534500811926,
+    "cwd": "/work/hivemon",
+    "opened_at": "2026-12-29T08:57:43.538581Z"
+  }
+]

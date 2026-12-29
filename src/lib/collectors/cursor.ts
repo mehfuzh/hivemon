@@ -1,8 +1,8 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { AgentState } from '../agents.js';
 import { agentHome } from '../known-agents.js';
 import { hasChildStartedAfter, processCwd, processStartMs } from './base.js';
+import { grokCollector } from './grok.js';
 import type { Collector } from './types.js';
 
 /**
@@ -165,6 +165,9 @@ const rescans = new Map<number, number>(); // pid -> last idle re-lookup (ms)
 export const cursorCollector: Collector = {
   async snapshot(ctx) {
     try {
+      // Newer installs run on the Grok agent host, older ones write transcripts.
+      const grok = await grokCollector.snapshot(ctx);
+      if (grok) return grok;
       const home = agentHome('cursor', ctx.env);
       if (!home) return null;
       let file = matches.get(ctx.pid);

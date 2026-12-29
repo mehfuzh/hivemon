@@ -156,7 +156,7 @@ telemetry configured:
 | opencode | state including blocked on approvals and questions (reported), only when started with `--port` |
 | Docent | listed as running. State including blocked once `hivemon setup` turns on its telemetry |
 | Codex | state including blocked on escalated commands (inferred from its rollout), model, tokens |
-| Cursor | working or idle, from its chat transcript. Blocked is not shown |
+| Cursor | working or idle, from the Grok agent host's log or, on older installs, its chat transcript. Blocked is not shown |
 | gemini, antigravity | listed as running, with no state yet |
 
 `hivemon setup` turns on telemetry for Claude Code and Docent.

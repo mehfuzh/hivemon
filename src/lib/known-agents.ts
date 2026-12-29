@@ -167,7 +167,7 @@ export const KNOWN_AGENTS = {
   },
   cursor: {
     // The CLI agent. Plain `cursor` is the editor and must not match.
-    process: { name: 'cursor-agent', helpers: [] },
+    process: { name: 'cursor-agent', aliases: ['grok'], helpers: [] },
     telemetry: {
       serviceName: 'cursor-agent',
       prefix: null,
@@ -175,11 +175,13 @@ export const KNOWN_AGENTS = {
     },
     slot: 'agents',
     priced: false,
-    // match: per-chat .txt transcripts under
-    // projects/<cwd-slug>/agent-transcripts, picked by birthtime/mtime against
-    // the process's startedAtMs. blocked stays `unknown` — cursor doesn't
-    // surface a "waiting on you" signal in the transcript, so the row never
-    // shows `!`.
+    // Two layouts. Newer installs run on the Grok agent host, which can also be
+    // started as `grok` (and as `agent`, left out as too generic). It lists the
+    // pid in ~/.grok/active_sessions.json (GROK_HOME overrides) and logs turns
+    // to ~/.grok/logs/unified.jsonl. Older installs write per-chat .txt
+    // transcripts under projects/<cwd slug>/agent-transcripts, matched by the
+    // process start time. Neither shows a pending approval, so blocked stays
+    // unknown.
     local: {
       home: { env: null, dir: '.cursor' },
       sessions: { path: 'projects', format: 'txt' },
