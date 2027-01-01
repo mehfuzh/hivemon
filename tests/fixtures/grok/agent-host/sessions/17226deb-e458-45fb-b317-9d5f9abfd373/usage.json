@@ -1,0 +1,84 @@
+{
+  "sessionId": "17226deb-e458-45fb-b317-9d5f9abfd373",
+  "updatedAt": "2026-12-29T09:09:58.373412+00:00",
+  "session": {
+    "inputTokens": 227477,
+    "outputTokens": 1195,
+    "cachedReadTokens": 139776,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 514,
+    "totalTokens": 228672,
+    "modelCalls": 10,
+    "turnCount": 4,
+    "primaryModelId": "default",
+    "modelUsage": {
+      "default": {
+        "inputTokens": 227477,
+        "outputTokens": 1195,
+        "cachedReadTokens": 139776,
+        "cacheCreationTokens": 0,
+        "reasoningTokens": 514,
+        "totalTokens": 228672,
+        "modelCalls": 10
+      }
+    }
+  },
+  "turns": [
+    {
+      "turnNumber": 1,
+      "endedAt": "2026-12-29T09:08:12.567412+00:00",
+      "turnId": "6b1f0c2e-8d4a-4e71-a3c9-2f5e7d9b1a04",
+      "inputTokens": 18240,
+      "outputTokens": 61,
+      "cachedReadTokens": 0,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 40,
+      "totalTokens": 18301,
+      "modelCalls": 1,
+      "turnCount": 1,
+      "primaryModelId": "default"
+    },
+    {
+      "turnNumber": 2,
+      "endedAt": "2026-12-29T09:08:37.228412+00:00",
+      "turnId": "224a6eae-3c93-43ff-b15a-335921833855",
+      "inputTokens": 41875,
+      "outputTokens": 212,
+      "cachedReadTokens": 17920,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 96,
+      "totalTokens": 42087,
+      "modelCalls": 2,
+      "turnCount": 1,
+      "primaryModelId": "default"
+    },
+    {
+      "turnNumber": 3,
+      "endedAt": "2026-12-29T09:09:35.793412+00:00",
+      "turnId": "4cd29ae8-bd33-4f7d-8bb6-95f1ea0c4d33",
+      "inputTokens": 96310,
+      "outputTokens": 734,
+      "cachedReadTokens": 58368,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 301,
+      "totalTokens": 97044,
+      "modelCalls": 3,
+      "turnCount": 1,
+      "primaryModelId": "default"
+    },
+    {
+      "turnNumber": 4,
+      "endedAt": "2026-12-29T09:09:58.373412+00:00",
+      "turnId": "00b2cb48-5bd4-45d1-9558-54691923f739",
+      "inputTokens": 71052,
+      "outputTokens": 188,
+      "cachedReadTokens": 63488,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 77,
+      "totalTokens": 71240,
+      "modelCalls": 4,
+      "turnCount": 1,
+      "primaryModelId": "default"
+    }
+  ]
+}

@@ -82,6 +82,11 @@ test('process-only agents are matched but never gated on telemetry', () => {
   assert.equal(kind('Cursor', '/Applications/Cursor.app/Contents/MacOS/Cursor'), null);
   assert.equal(kind('node', '/x/extensions/github.copilot-1.2/dist/copilot-language-server', '--stdio'), null);
   assert.equal(kind('agy', 'agy'), 'antigravity');
+  // newer cursor-agent installs are the Grok agent host, also started as `grok`
+  assert.equal(kind('grok', '/Users/x/.local/bin/grok'), 'cursor');
+  // its helpers, a socket sweep script and a node runtime, are not sessions
+  assert.equal(kind('sh', '/bin/sh -c socket=$1 remove_after_exit=$2', '/Users/x/.grok/agent-host/daemon-1.sock'), null);
+  assert.equal(kind('node', '/Users/x/.grok/runtime/abc/node/bin/node'), null);
   for (const k of ['copilot', 'codex', 'gemini', 'cursor'] as const) {
     assert.equal(enableVar(k), null, k);
     assert.equal(KNOWN_AGENTS[k].slot, 'agents', k);

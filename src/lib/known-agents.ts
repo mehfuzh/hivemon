@@ -22,7 +22,7 @@ export interface LocalData {
    *  `sub` is appended to the env value (for XDG-style vars such as XDG_DATA_HOME). */
   home: { env: string | null; sub?: string; dir: string };
   /** session data under home, and its shape */
-  sessions: { path: string; format: 'jsonl' | 'json' | 'sqlite' };
+  sessions: { path: string; format: 'jsonl' | 'json' | 'sqlite' | 'txt' };
   /** how a running process is matched to its session: `port` means the
    *  process's own local server, found through its --port flag */
   match: 'pid-file' | 'pid-lock' | 'cwd' | 'port';
@@ -140,7 +140,8 @@ export const KNOWN_AGENTS = {
     },
     slot: 'agents',
     priced: false,
-    // match: newest thread for the process's cwd
+    // match: the process's start time and cwd against session_meta, the
+    // first line of each rollout
     local: {
       home: { env: 'CODEX_HOME', dir: '.codex' },
       sessions: { path: 'sessions', format: 'jsonl' },
@@ -166,7 +167,7 @@ export const KNOWN_AGENTS = {
   },
   cursor: {
     // The CLI agent. Plain `cursor` is the editor and must not match.
-    process: { name: 'cursor-agent', helpers: [] },
+    process: { name: 'cursor-agent', aliases: ['grok'], helpers: [] },
     telemetry: {
       serviceName: 'cursor-agent',
       prefix: null,
@@ -174,9 +175,16 @@ export const KNOWN_AGENTS = {
     },
     slot: 'agents',
     priced: false,
+    // Two layouts. Newer installs run on the Grok agent host, which can also be
+    // started as `grok` (and as `agent`, left out as too generic). It lists the
+    // pid in ~/.grok/active_sessions.json (GROK_HOME overrides) and logs turns
+    // to ~/.grok/logs/unified.jsonl. Older installs write per-chat .txt
+    // transcripts under projects/<cwd slug>/agent-transcripts, matched by the
+    // process start time. Neither shows a pending approval, so blocked stays
+    // unknown.
     local: {
       home: { env: null, dir: '.cursor' },
-      sessions: { path: 'projects', format: 'jsonl' },
+      sessions: { path: 'projects', format: 'txt' },
       match: 'cwd',
       blocked: 'unknown',
     },

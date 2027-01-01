@@ -1,0 +1,25 @@
+user:
+<user_query>
+explain the collector's claim-safety pattern
+</user_query>
+
+assistant:
+[Thinking] 
+I'll describe the two-pid race the code avoids.
+[Tool call] Shell
+  command: grep -n 'takenByOthers' src/lib/collectors/codex.ts | head -10
+  description: Find the claim-safety call sites
+  working_directory: /work/hivemon
+  block_until_ms: 30000
+
+[Tool result] Shell
+
+assistant:
+[Thinking] 
+The claim-safety pattern uses a shared takenByOthers set so two pids in the same tick don't both latch the same rollout.
+The `takenByOthers(pid)` helper returns the set of rollout files that other pids already own, and the collector snapshots that set both before and after the search. Anything claimed by another pid during the await is excluded from the result, and the second post-await check covers the gap between the search completing and `rollouts.set` running.
+
+user:
+<user_query>
+what about the parallel double-claim test
+</user_query>

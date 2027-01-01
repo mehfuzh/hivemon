@@ -60,10 +60,9 @@ display modes (auto, color).
   from process discovery, native transcript/server reads, or their
   OpenTelemetry export: one row per session with a status glyph
   (`⬢` working, `⬡` idle, `✓` done, `!` blocked/needs you), model and tokens.
-  copilot, codex, gemini and cursor-agent are listed from the process table
-  too, as idle rows with no state or tokens yet (their telemetry can't reach
-  hivemon today). Every agent's facts live in one table,
-  `src/lib/known-agents.ts`.
+  copilot, codex and cursor-agent rows come from their local session files,
+  and gemini and antigravity are listed from the process table with no state
+  yet. Every agent's facts live in one table, `src/lib/known-agents.ts`.
   The tile title rolls up the fleet — sessions, how many are blocked, total
   cost and commits/PRs created (`Agents · 2 sessions · 1 blocked · $2.46 ·
   2 commits · 1 PR`). Cost shows only when non-zero; commits/PRs come from
@@ -156,7 +155,9 @@ telemetry configured:
 | Copilot | state including blocked on approvals and plan review (reported), model, tokens |
 | opencode | state including blocked on approvals and questions (reported), only when started with `--port` |
 | Docent | listed as running. State including blocked once `hivemon setup` turns on its telemetry |
-| codex, gemini, cursor, antigravity | listed as running, with no state yet |
+| Codex | state including blocked on escalated commands (inferred from its rollout), model, tokens |
+| Cursor | working or idle, from the Grok agent host's log or, on older installs, its chat transcript. Blocked is not shown |
+| gemini, antigravity | listed as running, with no state yet |
 
 `hivemon setup` turns on telemetry for Claude Code and Docent.
 
