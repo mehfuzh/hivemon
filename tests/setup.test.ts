@@ -186,6 +186,21 @@ test('setup carries a custom port from a removed rc export into config.json', as
   assert.ok((await readFile(path.join(home, '.config/hivemon/env.sh'), 'utf8')).includes('127.0.0.1:5555'));
 });
 
+test('setup migrates an existing http/json rc export to http/protobuf', async () => {
+  const home = await tmpHome();
+  const env = envFor(home);
+  const rc = path.join(home, '.zshrc');
+  await writeFile(rc, 'export OTEL_EXPORTER_OTLP_PROTOCOL=http/json\n');
+  const r = await setupTelemetry({ shell: '/bin/zsh', home, env });
+  assert.ok(r.kind === 'done');
+  assert.ok(r.kind === 'done' && r.files[0].change === 'migrated' && r.files[0].removed === 1);
+  assert.deepEqual(r.kind === 'done' ? r.files[0].kept : [], [],
+    'http/json is treated as the old default, not as the user\'s own value');
+  const envFile = await readFile(path.join(home, '.config/hivemon/env.sh'), 'utf8');
+  assert.ok(envFile.includes('OTEL_EXPORTER_OTLP_PROTOCOL:=http/protobuf'),
+    'a fresh install still defaults to http/protobuf');
+});
+
 test('setup handles unknown shells by writing env.sh and printing the line', async () => {
   const home = await tmpHome();
   const r = await setupTelemetry({ shell: '/usr/bin/fish', home, env: envFor(home) });

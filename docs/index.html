@@ -633,7 +633,7 @@
       <div class="card full reveal">
         <div class="ico">⇄</div>
         <h3>Bring your own agent</h3>
-        <p>hivemon runs its own loopback OTLP/JSON receiver on <code>127.0.0.1:4318</code> — no external collector. Any agent that exports OTLP over <code>http/json</code> with <code>session.id</code> attributes can light up the same tile.</p>
+        <p>hivemon runs its own loopback OTLP receiver on <code>127.0.0.1:4318</code> — no external collector. It accepts OTLP over <code>http/protobuf</code> and <code>http/json</code>; any agent that exports OTLP with <code>session.id</code> attributes can light up the same tile.</p>
       </div>
     </div>
   </section>
@@ -652,7 +652,7 @@
 export DOCENT_ENABLE_TELEMETRY=<span class="v">1</span>
 export ANTIGRAVITY_ENABLE_TELEMETRY=<span class="v">1</span>
 export OTEL_METRICS_EXPORTER=<span class="v">otlp</span> OTEL_LOGS_EXPORTER=<span class="v">otlp</span>
-export OTEL_EXPORTER_OTLP_PROTOCOL=<span class="v">http/json</span>
+export OTEL_EXPORTER_OTLP_PROTOCOL=<span class="v">http/protobuf</span>
 export OTEL_EXPORTER_OTLP_ENDPOINT=<span class="v">http://127.0.0.1:4318</span>
 export OTEL_METRIC_EXPORT_INTERVAL=<span class="v">10000</span>   <span class="c"># faster metric updates</span>
 export OTEL_LOGS_EXPORT_INTERVAL=<span class="v">1000</span>      <span class="c"># faster event updates</span>
@@ -748,7 +748,7 @@ claude</code></pre>
       </details>
       <details>
         <summary>Can I add my own agent?</summary>
-        <p>Yes. Anything that exports OTLP <code>http/json</code> to <code>127.0.0.1:4318</code> with a <code>session.id</code> attribute shows up as a row. Or drop a matcher in <code>~/.config/hivemon/agents/</code> and hivemon will pick it up.</p>
+        <p>Yes. Anything that exports OTLP over <code>http/protobuf</code> or <code>http/json</code> to <code>127.0.0.1:4318</code> with a <code>session.id</code> attribute shows up as a row. Or drop a matcher in <code>~/.config/hivemon/agents/</code> and hivemon will pick it up.</p>
       </details>
       <details>
         <summary>How big is it?</summary>

@@ -25,14 +25,14 @@ const ENV_VARS: readonly string[] = [...ENABLE_VARS, ...OTEL_VARS];
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0']);
 
 /** Does one signal (metrics or logs) of this environment land on hivemon's
- *  receiver? It must use an otlp exporter over http/json, to an endpoint on
- *  loopback at hivemon's port. An unset endpoint is OTLP's default,
- *  http://localhost:4318. */
+ *  receiver? It must use an otlp exporter over http/json or http/protobuf,
+ *  to an endpoint on loopback at hivemon's port. An unset endpoint is
+ *  OTLP's default, http://localhost:4318. */
 function signalReaches(env: TelemetryEnv, signal: 'METRICS' | 'LOGS', port: number): boolean {
   const exporter = env[`OTEL_${signal}_EXPORTER`] ?? '';
   if (!exporter.split(',').map((s) => s.trim()).includes('otlp')) return false;
   const protocol = env[`OTEL_EXPORTER_OTLP_${signal}_PROTOCOL`] ?? env.OTEL_EXPORTER_OTLP_PROTOCOL;
-  if (protocol !== 'http/json') return false;
+  if (protocol !== 'http/json' && protocol !== 'http/protobuf') return false;
   const endpoint =
     env[`OTEL_EXPORTER_OTLP_${signal}_ENDPOINT`] ?? env.OTEL_EXPORTER_OTLP_ENDPOINT ?? 'http://localhost:4318';
   try {

@@ -37,7 +37,7 @@ export function telemetryVars(port = DEFAULT_OTLP_PORT): [string, string][] {
     ...enableVars(),
     ['OTEL_METRICS_EXPORTER', 'otlp'],
     ['OTEL_LOGS_EXPORTER', 'otlp'],
-    ['OTEL_EXPORTER_OTLP_PROTOCOL', 'http/json'],
+    ['OTEL_EXPORTER_OTLP_PROTOCOL', 'http/protobuf'],
     ['OTEL_EXPORTER_OTLP_ENDPOINT', `http://127.0.0.1:${port}`],
     ['OTEL_METRIC_EXPORT_INTERVAL', '10000'],
   ];
@@ -131,12 +131,15 @@ const LEGACY_HEADER = '# hivemon agents tile — Claude Code OTLP telemetry → 
 const LOOPBACK_ENDPOINT = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d+)\/?$/;
 
 /** Variables env.sh owns, and the values it gives them. An rc export of one of
- *  these to the same value is redundant once env.sh is sourced. */
+ *  these to the same value is redundant once env.sh is sourced. http/json
+ *  counts here even though env.sh now defaults to http/protobuf: removing
+ *  the line moves that user to http/protobuf, which is the intended
+ *  migration. */
 const OWNED: Record<string, (v: string) => boolean> = {
   ...Object.fromEntries(enableVars().map(([k]) => [k, (v: string) => v === '1'])),
   OTEL_METRICS_EXPORTER: (v) => v === 'otlp',
   OTEL_LOGS_EXPORTER: (v) => v === 'otlp',
-  OTEL_EXPORTER_OTLP_PROTOCOL: (v) => v === 'http/json',
+  OTEL_EXPORTER_OTLP_PROTOCOL: (v) => v === 'http/json' || v === 'http/protobuf',
   OTEL_EXPORTER_OTLP_ENDPOINT: (v) => LOOPBACK_ENDPOINT.test(v),
   OTEL_METRIC_EXPORT_INTERVAL: (v) => v === '10000',
 };

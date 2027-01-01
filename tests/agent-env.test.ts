@@ -10,8 +10,29 @@ const FULL = {
   OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:4318',
 };
 
+const FULL_PROTO = {
+  CLAUDE_CODE_ENABLE_TELEMETRY: '1',
+  OTEL_METRICS_EXPORTER: 'otlp',
+  OTEL_LOGS_EXPORTER: 'otlp',
+  OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
+  OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:4318',
+};
+
 test('the README export snippet reaches hivemon', () => {
   assert.equal(telemetryReachesHivemon(FULL, 4318, 'claude'), true);
+});
+
+test('http/protobuf reaches hivemon the same way http/json does', () => {
+  assert.equal(telemetryReachesHivemon(FULL_PROTO, 4318, 'claude'), true);
+  // a docent under the same protobuf export is gated on its own switch
+  const { CLAUDE_CODE_ENABLE_TELEMETRY: _, ...otel } = FULL_PROTO;
+  const docent = { ...otel, DOCENT_ENABLE_TELEMETRY: '1' };
+  assert.equal(telemetryReachesHivemon(docent, 4318, 'docent'), true);
+  assert.equal(telemetryReachesHivemon(docent, 4318, 'claude'), false);
+  // and the parser sees it the same way
+  const ps = 'target/debug/docent DOCENT_ENABLE_TELEMETRY=1 OTEL_METRICS_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp ' +
+    'OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\n';
+  assert.equal(telemetryReachesHivemon(parseTelemetryEnv(ps), 4318, 'docent'), true);
 });
 
 test('CLAUDE_CODE_ENABLE_TELEMETRY=1 alone does not count as exporting', () => {
